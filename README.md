@@ -151,14 +151,13 @@ In production, the backend serves the frontend's static files from `frontend/dis
 
 ### Option 2: Docker Compose
 
-```bash
-# Set required environment variables
-export AUDIO_DIR=/path/to/your/recordings
-export GEMINI_API_KEY=your_gemini_key      # or use OPENAI_API_KEY
-export STT_API_URL=https://your-scriberr-instance.com
+Prebuilt images (linux/amd64, linux/arm64) are published to `ghcr.io/canada87/audiovault` by
+[.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml) on every `vX.Y.Z` tag
+(tags `X.Y.Z`, `X.Y`, `X` and `latest`).
 
-docker-compose up -d
-```
+- **Full stack on one machine** (AudioVault + parakeet transcription): see [deploy/README.md](deploy/README.md).
+- **App only**, with an existing STT server: the root [docker-compose.yml](docker-compose.yml), after
+  `export AUDIO_DIR=… GEMINI_API_KEY=… STT_API_URL=http://your-parakeet:port` and `docker compose up -d`.
 
 The application will be available at [http://localhost:3000](http://localhost:3000).
 

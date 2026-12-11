@@ -1,5 +1,8 @@
+# Stages 1-2 produce only platform-independent output (static files, JS), so they run
+# on the build machine's own platform: a multi-arch build emulates just the final stage.
+
 ### Stage 1: Build frontend
-FROM node:20-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:20-alpine AS frontend
 
 WORKDIR /app
 COPY frontend/package.json ./
@@ -8,7 +11,7 @@ COPY frontend/ ./
 RUN npm run build
 
 ### Stage 2: Build backend
-FROM node:20-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
 
 WORKDIR /app
 

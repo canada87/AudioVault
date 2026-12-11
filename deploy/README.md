@@ -23,10 +23,15 @@ registrazioni (.mp4/.mkv) ──► audiovault ──► parakeet (trascrizione,
 git clone https://github.com/canada87/AudioVault.git
 cd AudioVault/deploy
 cp env.example .env        # inserire almeno GEMINI_API_KEY (o OPENAI_API_KEY + LLM_PROVIDER=openai)
-docker compose up -d --build
+docker compose up -d
 ```
 
-Il primo avvio richiede qualche minuto (build dell'immagine e download del modello).
+L'immagine di AudioVault viene scaricata già pronta da `ghcr.io/canada87/audiovault`
+(amd64 e arm64), alla versione indicata da `AUDIOVAULT_TAG` nel `.env`. Le versioni disponibili
+sono le [release del repo](https://github.com/canada87/AudioVault/releases). Per costruirla dal
+sorgente invece di scaricarla: `docker compose up -d --build`.
+
+Il primo avvio richiede qualche minuto (download del modello di trascrizione, ~941 MB).
 Poi l'interfaccia è su `http://<host>:3000`.
 
 `docker compose ps -a` mostra `parakeet-init` come `Exited (0)`: è corretto, serve solo
@@ -145,12 +150,16 @@ Il backup che conta è `DATA_DIR`. Tenerlo su disco locale, **non** su share SMB
 
 ## Aggiornare
 
+Cambiare `AUDIOVAULT_TAG` nel `.env` con la nuova versione (o lasciare `latest`), poi:
+
 ```bash
-git pull
-docker compose up -d --build
+git pull                   # aggiorna compose e README
+docker compose pull
+docker compose up -d
 ```
 
-Per aggiornare anche parakeet: `docker compose pull parakeet && docker compose up -d`.
+`docker compose pull` aggiorna anche parakeet. Il database si aggiorna da solo all'avvio; prima
+di un salto di versione conviene comunque una copia di `DATA_DIR`.
 
 ## Problemi comuni
 

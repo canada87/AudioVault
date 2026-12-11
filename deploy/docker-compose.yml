@@ -10,7 +10,7 @@
 #
 # Avvio (da questa cartella):
 #   cp env.example .env      # poi compila .env
-#   docker compose up -d --build
+#   docker compose up -d     # scarica l'immagine da ghcr.io (--build per costruirla)
 # Interfaccia: http://<host>:${AUDIOVAULT_PORT}  (default 3000)
 # =============================================================================
 
@@ -67,13 +67,15 @@ services:
 
   # ---------------------------------------------------------------------------
   # AudioVault: backend Fastify che serve anche il frontend React.
-  # Immagine costruita dal Dockerfile del repo (contesto = radice del repo).
+  # Di default scarica l'immagine pubblicata su ghcr.io (versione in
+  # AUDIOVAULT_TAG). "docker compose up -d --build" invece la costruisce dal
+  # sorgente di questo repo e la salva con lo stesso nome.
   # ---------------------------------------------------------------------------
   audiovault:
+    image: ghcr.io/canada87/audiovault:${AUDIOVAULT_TAG:-latest}
     build:
       context: ..
       dockerfile: backend/Dockerfile
-    image: audiovault:local
     depends_on:
       parakeet:
         condition: service_started

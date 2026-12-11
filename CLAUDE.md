@@ -103,6 +103,17 @@ cd backend && npm run db:migrate
 cd backend && npx tsc --noEmit
 ```
 
+## Docker image and deploy
+
+- `backend/Dockerfile` builds with the **repo root** as context. Stages 1-2 run on `$BUILDPLATFORM`
+  (their output is platform-independent); only the final stage is built per target platform.
+- Release = push a `vX.Y.Z` tag → `.github/workflows/docker-publish.yml` publishes
+  `ghcr.io/canada87/audiovault:X.Y.Z` / `X.Y` / `X` / `latest` (amd64 + arm64). Manual runs
+  (workflow_dispatch) publish only `:<branch>` and `:sha-…`, never `:latest`.
+- `deploy/` is the self-contained full stack for someone else's machine (AudioVault + parakeet.cpp
+  + model download), README in Italian. Keep it in sync when env vars or the STT API change.
+- The root `docker-compose.yml` is app-only (external STT).
+
 ## Environment variables
 
 All LLM-related vars can be changed at runtime via Settings UI — no restart needed.
