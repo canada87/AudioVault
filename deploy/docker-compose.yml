@@ -1,0 +1,121 @@
+# =============================================================================
+# AudioVault - stack completo su una sola macchina
+# =============================================================================
+# Servizi:
+#   parakeet-init  scarica UNA volta il modello di trascrizione (~941 MB) e termina
+#   parakeet       speech-to-text su CPU, API compatibile OpenAI (solo rete interna)
+#   audiovault     app web + API + scheduler (build dal sorgente di questo repo)
+#
+# Il riassunto usa un LLM esterno (Google Gemini oppure OpenAI): serve una chiave API.
+#
+# Avvio (da questa cartella):
+#   cp env.example .env      # poi compila .env
+#   docker compose up -d --build
+# Interfaccia: http://<host>:${AUDIOVAULT_PORT}  (default 3000)
+# =============================================================================
+
+name: audiovault
+
+services:
+  # ---------------------------------------------------------------------------
+  # Download one-shot del modello parakeet nel volume "parakeet-models".
+  # Se il file c'e' gia' non riscarica. In "docker compose ps -a" risulta
+  # "Exited (0)": e' normale.
+  # ---------------------------------------------------------------------------
+  parakeet-init:
+    image: curlimages/curl:latest
+    user: "0:0"
+    volumes:
+      - parakeet-models:/models
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        MODEL_FILE="tdt-0.6b-v3-q8_0.gguf"
+        MODEL_URL="https://huggingface.co/mudler/parakeet-cpp-gguf/resolve/main/tdt-0.6b-v3-q8_0.gguf?download=true"
+        if [ ! -f "/models/$${MODEL_FILE}" ]; then
+          echo "Scarico il modello $${MODEL_FILE} ..."
+          curl -L --fail -o "/models/$${MODEL_FILE}.part" "$${MODEL_URL}"
+          mv "/models/$${MODEL_FILE}.part" "/models/$${MODEL_FILE}"
+        else
+          echo "Modello gia' presente, salto il download."
+        fi
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # parakeet.cpp-server: trascrizione multilingua (italiano incluso) su CPU.
+  # Non ha autenticazione: per questo NON pubblica porte, lo raggiunge solo
+  # audiovault sulla rete interna dello stack (http://parakeet:8080).
+  # ---------------------------------------------------------------------------
+  parakeet:
+    image: ghcr.io/mudler/parakeet.cpp-server:${PARAKEET_TAG:-latest}
+    depends_on:
+      parakeet-init:
+        condition: service_completed_successfully
+    environment:
+      - PARAKEET_DEVICE=cpu
+    volumes:
+      - parakeet-models:/models:ro
+    command: ["--model", "/models/tdt-0.6b-v3-q8_0.gguf"]
+    restart: unless-stopped
+    # I buffer crescono con la durata dell'audio: con pezzi da 1 minuto
+    # (STT_CHUNK_MINUTES=1) 6 GB sono ampiamente sufficienti.
+    deploy:
+      resources:
+        limits:
+          memory: ${PARAKEET_MEMORY_LIMIT:-6g}
+
+  # ---------------------------------------------------------------------------
+  # AudioVault: backend Fastify che serve anche il frontend React.
+  # Immagine costruita dal Dockerfile del repo (contesto = radice del repo).
+  # ---------------------------------------------------------------------------
+  audiovault:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: audiovault:local
+    depends_on:
+      parakeet:
+        condition: service_started
+    ports:
+      - "${AUDIOVAULT_PORT:-3000}:3000"
+    volumes:
+      # DB SQLite + documenti dei progetti. Tenerlo su disco LOCALE (non SMB/NFS).
+      - ${DATA_DIR:-./data}:/app/data
+      # Cartella osservata: qui vanno i file "YYYY-MM-DD HH-MM-SS.mp4|mkv".
+      # Deve essere scrivibile: l'app rinomina/cancella gli audio dalla UI.
+      - ${RECORDINGS_DIR:-./recordings}:/recordings
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      # Il fuso conta: la data/ora della registrazione si ricava dal nome file
+      # (ora locale) e il cron della trascrizione gira in ora locale.
+      - TZ=${TZ:-Europe/Rome}
+      - DB_PATH=/app/data/audiovault.db
+      - AUDIO_DIR=/recordings
+      # Trascrizione -> parakeet interno
+      - STT_API_URL=http://parakeet:8080
+      - STT_CHUNK_MINUTES=${STT_CHUNK_MINUTES:-1}
+      - STT_TIMEOUT_SECONDS=${STT_TIMEOUT_SECONDS:-600}
+      - TRANSCRIPTION_CRON=${TRANSCRIPTION_CRON:-0 4 * * *}
+      # Riassunto -> LLM esterno
+      - LLM_PROVIDER=${LLM_PROVIDER:-gemini}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
+      - LLM_DAILY_LIMIT=${LLM_DAILY_LIMIT:-5}
+      - LLM_POLL_INTERVAL=${LLM_POLL_INTERVAL:-30}
+      # Server MCP (POST /mcp): disattivo se vuoto, altrimenti min 16 caratteri
+      - MCP_TOKEN=${MCP_TOKEN:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>{if(!r.ok)throw 1}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  parakeet-models:

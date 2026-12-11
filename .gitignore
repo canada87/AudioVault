@@ -13,6 +13,7 @@ dist/
 *.db-shm
 *.db-wal
 data/
+deploy/recordings/
 
 # OS files
 .DS_Store
