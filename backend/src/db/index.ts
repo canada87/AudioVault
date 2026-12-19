@@ -122,6 +122,12 @@ sqlite.exec(`
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
   );
 
+  CREATE TABLE IF NOT EXISTS record_contacts (
+    record_id INTEGER NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    PRIMARY KEY (record_id, contact_id)
+  );
+
   CREATE TABLE IF NOT EXISTS project_documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

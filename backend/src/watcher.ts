@@ -3,8 +3,9 @@ import * as path from 'path';
 import * as child_process from 'child_process';
 import chokidar from 'chokidar';
 import { eq } from 'drizzle-orm';
-import db from './db';
+import db, { sqlite } from './db';
 import { records } from './db/schema';
+import { renameAudioFile } from './services/file';
 import type { FastifyBaseLogger } from 'fastify';
 
 const FILENAME_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv)$/;
@@ -55,6 +56,107 @@ function normalizePath(filePath: string): string {
   return path.resolve(filePath).replace(/\\/g, '/');
 }
 
+// Sidecar written by AudioProbe next to the audio: `<base>.json` (contract in AudioProbe/SPEC.md).
+// Every field but `version` is optional; anything malformed is ignored, never the recording.
+interface Sidecar {
+  title?: unknown;
+  tags?: unknown;
+  participants?: unknown;
+}
+
+function cleanString(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+function readSidecar(audioPath: string, logger: FastifyBaseLogger): Sidecar | null {
+  const jsonPath = audioPath.replace(/\.(mp4|mkv)$/, '.json');
+  if (!fs.existsSync(jsonPath)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as unknown;
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('not an object');
+    return data as Sidecar;
+  } catch (err: unknown) {
+    logger.warn({ err, jsonPath }, 'Invalid sidecar JSON, importing the audio only');
+    return null;
+  }
+}
+
+// Tags matched by name (case-insensitive), contacts by email then name; missing ones are created.
+// One synchronous transaction: no interleaving with other writers.
+function linkSidecarTagsAndParticipants(recordId: number, sidecar: Sidecar): void {
+  // Lower-cased like every tag created through /api/tags.
+  const tagNames = Array.isArray(sidecar.tags)
+    ? sidecar.tags.map((t) => cleanString(t)?.toLowerCase()).filter((t): t is string => !!t)
+    : [];
+  const people = Array.isArray(sidecar.participants)
+    ? sidecar.participants
+        .filter((p): p is { name?: unknown; email?: unknown } => typeof p === 'object' && p !== null)
+        .map((p) => ({ name: cleanString(p.name), email: cleanString(p.email) }))
+        .filter((p) => p.name || p.email)
+    : [];
+
+  sqlite.transaction(() => {
+    // Lower-cased in JS: SQLite's lower() only folds ASCII.
+    const tagByName = new Map(
+      (sqlite.prepare('SELECT id, name FROM tags').all() as Array<{ id: number; name: string }>).map((t) => [
+        t.name.toLowerCase(),
+        t.id,
+      ]),
+    );
+    const insertTag = sqlite.prepare('INSERT INTO tags (name) VALUES (?)');
+    const linkTag = sqlite.prepare('INSERT OR IGNORE INTO record_tags (record_id, tag_id) VALUES (?, ?)');
+    for (const name of tagNames) {
+      let id = tagByName.get(name);
+      if (id === undefined) {
+        id = Number(insertTag.run(name).lastInsertRowid);
+        tagByName.set(name, id);
+      }
+      linkTag.run(recordId, id);
+    }
+
+    const contacts = sqlite.prepare('SELECT id, name, email FROM contacts ORDER BY id').all() as Array<{
+      id: number;
+      name: string;
+      email: string | null;
+    }>;
+    const insertContact = sqlite.prepare('INSERT INTO contacts (name, email) VALUES (?, ?)');
+    const linkContact = sqlite.prepare('INSERT OR IGNORE INTO record_contacts (record_id, contact_id) VALUES (?, ?)');
+    for (const p of people) {
+      const email = p.email?.toLowerCase();
+      const name = p.name?.toLowerCase();
+      let found =
+        (email && contacts.find((c) => c.email?.toLowerCase() === email)) ||
+        (name && contacts.find((c) => c.name.toLowerCase() === name));
+      if (!found) {
+        found = { id: Number(insertContact.run(p.name ?? p.email, p.email).lastInsertRowid), name: p.name ?? p.email!, email: p.email };
+        contacts.push(found);
+      }
+      linkContact.run(recordId, found.id);
+    }
+  })();
+}
+
+async function applySidecar(recordId: number, audioPath: string, logger: FastifyBaseLogger): Promise<void> {
+  const sidecar = readSidecar(audioPath, logger);
+  if (!sidecar) return;
+
+  try {
+    linkSidecarTagsAndParticipants(recordId, sidecar);
+  } catch (err: unknown) {
+    logger.error({ err, recordId }, 'Could not apply sidecar tags/participants');
+  }
+
+  const title = cleanString(sidecar.title);
+  if (title) {
+    try {
+      await renameAudioFile(recordId, title);
+    } catch (err: unknown) {
+      logger.error({ err, recordId, title }, 'Could not apply sidecar title');
+    }
+  }
+  logger.info({ recordId, title }, 'Sidecar JSON applied');
+}
+
 async function processFile(filePath: string, logger: FastifyBaseLogger): Promise<void> {
   filePath = normalizePath(filePath);
   const filename = path.basename(filePath);
@@ -77,7 +179,7 @@ async function processFile(filePath: string, logger: FastifyBaseLogger): Promise
   const recorded_at = parseRecordedAt(filename);
   const duration_seconds = getDurationSeconds(filePath);
 
-  await db.insert(records).values({
+  const [created] = await db.insert(records).values({
     original_name: filename,
     display_name: null,
     recorded_at,
@@ -87,9 +189,10 @@ async function processFile(filePath: string, logger: FastifyBaseLogger): Promise
     duration_seconds,
     created_at: Math.floor(Date.now() / 1000),
     updated_at: Math.floor(Date.now() / 1000),
-  });
+  }).returning({ id: records.id });
 
   logger.info({ filename, recorded_at, duration_seconds }, 'New record added to database');
+  await applySidecar(created.id, filePath, logger);
 }
 
 export async function scanDirectory(logger: FastifyBaseLogger): Promise<{ added: number; scanned: number }> {

@@ -22,6 +22,7 @@ export interface AudioRecord {
   created_at: number;
   updated_at: number;
   tags: Tag[];
+  participants: Array<{ id: number; name: string; email: string | null }>;
   remaining_today?: number;
   transcription_progress?: { currentChunk: number; totalChunks: number; percent: number } | null;
 }
@@ -76,7 +77,7 @@ export async function fetchRecord(id: number): Promise<AudioRecord> {
 
 export async function patchRecord(
   id: number,
-  body: { suffix?: string; tagIds?: number[] },
+  body: { suffix?: string; tagIds?: number[]; contactIds?: number[] },
 ): Promise<AudioRecord> {
   const res = await fetch(`${BASE_URL}/records/${id}`, {
     method: 'PATCH',

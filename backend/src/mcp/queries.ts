@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import db, { sqlite } from '../db';
 import { contacts, projectDocuments, projectFolders, projects } from '../db/schema';
-import { getProjectDetail } from '../services/projects';
+import { getProjectDetail, projectContactLinks } from '../services/projects';
 import { evaluateTagQuery } from '../services/tagQuery';
 import type { TagQueryNode } from '../services/tagQuery';
 import { formatDateTime } from './format';
@@ -88,6 +88,20 @@ function tagNamesByRecord(recordIds: number[]): Map<number, string[]> {
     .prepare(
       `SELECT rt.record_id, t.name FROM record_tags rt JOIN tags t ON t.id = rt.tag_id
        WHERE rt.record_id IN (${marks}) ORDER BY t.name`,
+    )
+    .all(...recordIds) as Array<{ record_id: number; name: string }>;
+  for (const r of rows) out.set(r.record_id, [...(out.get(r.record_id) ?? []), r.name]);
+  return out;
+}
+
+function participantNamesByRecord(recordIds: number[]): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  if (recordIds.length === 0) return out;
+  const marks = recordIds.map(() => '?').join(',');
+  const rows = sqlite
+    .prepare(
+      `SELECT rc.record_id, c.name FROM record_contacts rc JOIN contacts c ON c.id = rc.contact_id
+       WHERE rc.record_id IN (${marks}) ORDER BY c.name`,
     )
     .all(...recordIds) as Array<{ record_id: number; name: string }>;
   for (const r of rows) out.set(r.record_id, [...(out.get(r.record_id) ?? []), r.name]);
@@ -210,6 +224,7 @@ export function getRecordings(ids: number[]) {
     .all(...ids) as Array<RecordRow & { summary: string | null; notes: string | null; transcript_length: number | null }>;
   const found = new Map(rows.map((r) => [r.id, r]));
   const tagNames = tagNamesByRecord(rows.map((r) => r.id));
+  const participants = participantNamesByRecord(rows.map((r) => r.id));
 
   return {
     recordings: ids
@@ -223,6 +238,7 @@ export function getRecordings(ids: number[]) {
           duration_seconds: r.duration_seconds,
           status: r.status,
           tags: tagNames.get(r.id) ?? [],
+          participants: participants.get(r.id) ?? [],
           summary: r.summary,
           notes: r.notes,
           transcript_length: r.transcript_length ?? 0,
@@ -253,7 +269,14 @@ export function listTags() {
 
 // ------------------------------------------------------------------ projects
 
-function projectCounts(table: 'project_contacts' | 'project_documents'): Map<number, number> {
+// Manual contacts plus those inherited from the project's included recordings, each counted once.
+function projectContactCounts(): Map<number, number> {
+  const sets = new Map<number, Set<number>>();
+  for (const l of projectContactLinks()) sets.set(l.project_id, (sets.get(l.project_id) ?? new Set()).add(l.contact_id));
+  return new Map([...sets].map(([id, set]) => [id, set.size]));
+}
+
+function projectCounts(table: 'project_documents'): Map<number, number> {
   const rows = sqlite.prepare(`SELECT project_id, COUNT(*) AS n FROM ${table} GROUP BY project_id`).all() as Array<{
     project_id: number;
     n: number;
@@ -266,7 +289,7 @@ export async function listProjects(query?: string) {
   const rows = (await db.select().from(projects)).filter(
     (p) => !needle || [p.title, p.notes, p.report].some((f) => f?.toLowerCase().includes(needle)),
   );
-  const contactCounts = projectCounts('project_contacts');
+  const contactCounts = projectContactCounts();
   const documentCounts = projectCounts('project_documents');
   const folderNames = new Map((await db.select().from(projectFolders)).map((f) => [f.id, f.name]));
 
@@ -348,16 +371,17 @@ export function queryContacts(p: { query?: string; project_id?: number }) {
   const rows = sqlite.prepare('SELECT * FROM contacts ORDER BY name COLLATE NOCASE').all() as Array<
     typeof contacts.$inferSelect
   >;
-  const links = sqlite
-    .prepare(
-      'SELECT pc.contact_id, p.id, p.title FROM project_contacts pc JOIN projects p ON p.id = pc.project_id ORDER BY p.title',
-    )
-    .all() as Array<{ contact_id: number; id: number; title: string }>;
-
+  const titles = new Map(
+    (sqlite.prepare('SELECT id, title FROM projects').all() as Array<{ id: number; title: string }>).map((p) => [p.id, p.title]),
+  );
+  // Manual links and links inherited from the projects' recordings alike.
   const projectsByContact = new Map<number, Array<{ id: number; title: string }>>();
-  for (const l of links) {
-    projectsByContact.set(l.contact_id, [...(projectsByContact.get(l.contact_id) ?? []), { id: l.id, title: l.title }]);
+  for (const l of projectContactLinks()) {
+    const list = projectsByContact.get(l.contact_id) ?? [];
+    if (!list.some((x) => x.id === l.project_id)) list.push({ id: l.project_id, title: titles.get(l.project_id) ?? '' });
+    projectsByContact.set(l.contact_id, list);
   }
+  for (const list of projectsByContact.values()) list.sort((a, b) => a.title.localeCompare(b.title));
 
   const needle = p.query?.trim().toLowerCase();
   const result = rows

@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import db from '../db';
+import db, { sqlite } from '../db';
 import { projects, projectRecords, records, recordTags, tags } from '../db/schema';
 import type { Record as DbRecord } from '../db/schema';
 import { generateProjectReport } from './llm';
@@ -110,6 +110,30 @@ export interface ProjectDetail {
   included: DbRecord[];
   excluded: DbRecord[];
   pending: DbRecord[];
+}
+
+export interface ProjectContactLink {
+  project_id: number;
+  contact_id: number;
+  // null = added by hand (project_contacts); otherwise the included recording the person took part in.
+  record_id: number | null;
+}
+
+// A project's contacts: the manual ones plus the participants of its included recordings.
+// Computed on read, never copied, so editing a recording's participants updates its projects.
+export function projectContactLinks(projectId?: number): ProjectContactLink[] {
+  const where = projectId === undefined ? '' : 'WHERE project_id = ?';
+  return sqlite
+    .prepare(
+      `SELECT * FROM (
+         SELECT project_id, contact_id, NULL AS record_id FROM project_contacts
+         UNION ALL
+         SELECT pr.project_id, rc.contact_id, pr.record_id
+         FROM project_records pr JOIN record_contacts rc ON rc.record_id = pr.record_id
+         WHERE pr.state = 'included'
+       ) ${where}`,
+    )
+    .all(...(projectId === undefined ? [] : [projectId])) as ProjectContactLink[];
 }
 
 export async function getProjectDetail(projectId: number): Promise<ProjectDetail> {

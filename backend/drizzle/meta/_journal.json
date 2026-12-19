@@ -57,6 +57,13 @@
       "when": 1791811083352,
       "tag": "0007_great_chimera",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797671844666,
+      "tag": "0008_big_blade",
+      "breakpoints": true
     }
   ]
 }

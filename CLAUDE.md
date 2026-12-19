@@ -45,14 +45,14 @@ backend/src/
   scheduler/
     transcription.ts    — node-cron job (TRANSCRIPTION_CRON, default 4 AM)
     summarizer.ts       — polling loop (LLM_POLL_INTERVAL minutes)
-  watcher.ts            — chokidar directory watcher + manual scanDirectory()
+  watcher.ts            — chokidar directory watcher + manual scanDirectory(); applies the `<base>.json` sidecar
 
 frontend/src/
   App.tsx               — React Router layout and routes
   pages/
     ListView.tsx        — main record list with search/filter/pagination
     CalendarView.tsx    — calendar-based browsing
-    RecordDetail.tsx    — single record: audio player, transcript, summary, tags
+    RecordDetail.tsx    — single record: audio player, transcript, summary, tags, participants (RecordParticipantsBox)
     SettingsPage.tsx    — all runtime settings + LLM usage chart + import tool
     LogsPage.tsx        — live log viewer
   components/           — StatusBadge, TagPill, ConfirmDialog, FolderBrowser, DurationDisplay
@@ -82,6 +82,14 @@ The summarizer poller picks up `transcribed` records. The transcription schedule
 
 ### File naming convention
 Watcher only accepts filenames matching `/^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv)$/`. This is how `recorded_at` is derived — there is no other timestamp source.
+
+### Sidecar JSON (from AudioProbe)
+After inserting a record, `processFile` reads `<base>.json` next to the audio if present (contract:
+`AudioProbe/SPEC.md`, "Consegna al vault"). `title` → `renameAudioFile()` (same as the UI rename, so
+the file becomes `<base> <title>.mkv`); `tags` → matched case-insensitively, missing ones created
+(lower-cased, like `/api/tags`); `participants` → contact matched by email, then name, else created,
+linked in `record_contacts`. Tags and participants go in one synchronous transaction. Missing or
+invalid JSON → warning in the log, audio imported anyway. The JSON is never deleted.
 
 ## Dev commands
 
@@ -140,6 +148,11 @@ All LLM-related vars can be changed at runtime via Settings UI — no restart ne
 
 - `records` — core table: `id`, `original_name`, `display_name`, `recorded_at` (unix), `file_path`, `audio_deleted`, `transcription`, `summary`, `notes`, `status`, timestamps
 - `tags` / `record_tags` — many-to-many tagging
+- `contacts` / `project_contacts` — people; `project_contacts` are the ones added to a project by hand
+- `record_contacts` — participants of a recording (sidecar JSON or record detail UI). A project's
+  contacts = `project_contacts` ∪ participants of its `included` `project_records`, computed on read by
+  `projectContactLinks()` in `services/projects.ts` (used by the contacts routes and MCP). Only manual
+  links can be removed from a project; `GET /api/projects/:id/contacts` returns `manual` + `recordings`
 - `project_folders` — single-level folders; `projects.folder_id` points to one (NULL = no folder, `ON DELETE SET NULL` so deleting a folder keeps its projects)
 - `processingLog` — audit trail for transcription and summarization (scheduler vs manual, success vs error)
 - `dailyLimits` — one row per UTC date, `llm_count` incremented per call
@@ -147,6 +160,9 @@ All LLM-related vars can be changed at runtime via Settings UI — no restart ne
 
 ## Things to watch out for
 
+- **Local run vs `.env`**: `index.ts` loads `.env` with `override: true`, so env vars set on the command
+  line lose to `.env` (except `DB_PATH`, read when `db/index.ts` is imported). For a throwaway test run,
+  start it from a folder without `.env`.
 - **SQLite concurrency**: better-sqlite3 is synchronous. Avoid parallel writes from multiple async paths; the existing code sequences DB operations carefully.
 - **`process.env` mutation**: settings are patched directly into `process.env` at runtime. This works in a single-process deployment (PM2 single instance, Docker single container). Do not assume env is immutable.
 - **LLM_PROVIDER read at call time**: `generateSummary()` reads `process.env['LLM_PROVIDER']` on every call. Keep it that way — it's what enables runtime switching.

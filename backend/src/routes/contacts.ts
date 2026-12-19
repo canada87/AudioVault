@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { and, eq, inArray } from 'drizzle-orm';
 import db from '../db';
-import { contacts, projectContacts, projects } from '../db/schema';
+import { contacts, projectContacts, projects, records } from '../db/schema';
+import { projectContactLinks } from '../services/projects';
 
 // Contacts are personal data: they are deliberately never read by the LLM/report code paths.
 
@@ -58,15 +59,14 @@ async function loadContacts(onlyIds?: number[]): Promise<ContactDto[]> {
     ? await db.select().from(contacts).where(inArray(contacts.id, onlyIds))
     : await db.select().from(contacts);
 
-  const links = await db
-    .select({ contact_id: projectContacts.contact_id, id: projects.id, title: projects.title })
-    .from(projectContacts)
-    .innerJoin(projects, eq(projects.id, projectContacts.project_id));
-
+  // Manual links and links inherited from the projects' recordings alike.
+  const titles = new Map((await db.select({ id: projects.id, title: projects.title }).from(projects)).map((p) => [p.id, p.title]));
   const projectsByContact = new Map<number, Array<{ id: number; title: string }>>();
-  for (const link of links) {
+  for (const link of projectContactLinks()) {
     const list = projectsByContact.get(link.contact_id) ?? [];
-    list.push({ id: link.id, title: link.title });
+    if (!list.some((p) => p.id === link.project_id)) {
+      list.push({ id: link.project_id, title: titles.get(link.project_id) ?? '' });
+    }
     projectsByContact.set(link.contact_id, list);
   }
 
@@ -149,7 +149,8 @@ export async function registerContactRoutes(app: FastifyInstance): Promise<void>
     return reply.status(204).send();
   });
 
-  // GET /api/projects/:id/contacts
+  // GET /api/projects/:id/contacts — manual contacts plus the participants of the project's included
+  // recordings. `manual` says whether it can be removed here; `recordings` is where it was inherited from.
   app.get(
     '/api/projects/:id/contacts',
     async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
@@ -161,11 +162,31 @@ export async function registerContactRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Project not found', statusCode: 404 });
       }
 
-      const links = await db
-        .select({ contact_id: projectContacts.contact_id })
-        .from(projectContacts)
-        .where(eq(projectContacts.project_id, projectId));
-      return reply.send(await loadContacts(links.map((l) => l.contact_id)));
+      const links = projectContactLinks(projectId);
+      const recordIds = [...new Set(links.map((l) => l.record_id).filter((r): r is number => r !== null))];
+      const recordNames = new Map(
+        (recordIds.length
+          ? await db
+              .select({ id: records.id, display_name: records.display_name, original_name: records.original_name })
+              .from(records)
+              .where(inArray(records.id, recordIds))
+          : []
+        ).map((r) => [r.id, r.display_name ?? r.original_name]),
+      );
+
+      const dtos = await loadContacts([...new Set(links.map((l) => l.contact_id))]);
+      return reply.send(
+        dtos.map((c) => {
+          const own = links.filter((l) => l.contact_id === c.id);
+          return {
+            ...c,
+            manual: own.some((l) => l.record_id === null),
+            recordings: own
+              .filter((l) => l.record_id !== null)
+              .map((l) => ({ id: l.record_id!, name: recordNames.get(l.record_id!) ?? '' })),
+          };
+        }),
+      );
     },
   );
 

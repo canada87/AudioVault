@@ -9,7 +9,7 @@ import {
   patchContact,
   removeProjectContact,
 } from '../api/contacts';
-import type { Contact, ContactInput } from '../api/contacts';
+import type { ContactInput, ProjectContact } from '../api/contacts';
 import ContactForm from './ContactForm';
 
 interface ProjectContactsBoxProps {
@@ -68,7 +68,8 @@ export default function ProjectContactsBox({ projectId }: ProjectContactsBoxProp
     onError: (e: Error) => setError(e.message),
   });
 
-  const linkedIds = new Set(projectContacts.map((c) => c.id));
+  // Only manual links count: an inherited contact can still be pinned by hand.
+  const linkedIds = new Set(projectContacts.filter((c) => c.manual).map((c) => c.id));
   const q = search.trim().toLowerCase();
   const candidates = (allContacts ?? []).filter(
     (c) =>
@@ -79,7 +80,7 @@ export default function ProjectContactsBox({ projectId }: ProjectContactsBoxProp
   const noExisting = allContacts !== undefined && allContacts.every((c) => linkedIds.has(c.id));
   const effectiveMode: AddMode = noExisting ? 'new' : addMode;
 
-  const renderContact = (c: Contact): React.ReactElement => {
+  const renderContact = (c: ProjectContact): React.ReactElement => {
     const otherProjects = c.projects.filter((p) => p.id !== projectId);
 
     if (editingId === c.id) {
@@ -125,6 +126,12 @@ export default function ProjectContactsBox({ projectId }: ProjectContactsBoxProp
               )}
             </div>
             {c.notes && <p className="mt-1 text-xs text-muted-foreground whitespace-pre-wrap">{c.notes}</p>}
+            {c.recordings.length > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {c.manual ? 'Added by hand, also in' : 'From'} recording{c.recordings.length === 1 ? '' : 's'}:{' '}
+                {c.recordings.map((r) => r.name).join(', ')}
+              </p>
+            )}
             {otherProjects.length > 0 && (
               <p className="mt-1 text-xs text-muted-foreground">
                 Also in:{' '}
@@ -149,16 +156,18 @@ export default function ProjectContactsBox({ projectId }: ProjectContactsBoxProp
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => removeMutation.mutate(c.id)}
-              disabled={removeMutation.isPending}
-              className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
-              aria-label={`Remove ${c.name} from this project`}
-              title="Remove from this project (the contact is kept)"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            {c.manual && (
+              <button
+                type="button"
+                onClick={() => removeMutation.mutate(c.id)}
+                disabled={removeMutation.isPending}
+                className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
+                aria-label={`Remove ${c.name} from this project`}
+                title="Remove from this project (the contact is kept)"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </li>
@@ -183,7 +192,8 @@ export default function ProjectContactsBox({ projectId }: ProjectContactsBoxProp
         )}
       </div>
       <p className="text-xs text-muted-foreground mb-2">
-        People linked to this project — kept locally, never used to generate reports.
+        People linked to this project, by hand or as participants of its included recordings — kept
+        locally, never used to generate reports.
       </p>
 
       {isLoading ? (

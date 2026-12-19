@@ -34,6 +34,7 @@ import StatusBadge from '../components/StatusBadge';
 import TagPill from '../components/TagPill';
 import DurationDisplay from '../components/DurationDisplay';
 import ConfirmDialog from '../components/ConfirmDialog';
+import RecordParticipantsBox from '../components/RecordParticipantsBox';
 import { useAppStore } from '../store/useAppStore';
 
 interface RecordDetailProps {
@@ -513,6 +514,8 @@ export default function RecordDetail({ recordId, onClose }: RecordDetailProps): 
             )}
           </div>
         </div>
+
+        <RecordParticipantsBox record={record} />
 
         {/* Rename section */}
         <div className="space-y-2">

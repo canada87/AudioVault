@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { eq, and, or, gte, lte, inArray, like, desc, asc, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import db, { sqlite } from '../db';
-import { records, tags, recordTags } from '../db/schema';
+import { records, tags, recordTags, contacts, recordContacts } from '../db/schema';
 import { deleteAudioFile, deleteRecord, renameAudioFile } from '../services/file';
 import { enqueueTranscription } from '../scheduler/transcription';
 import { processSummary } from '../scheduler/summarizer';
@@ -29,6 +29,7 @@ interface PaginatedQuery {
 interface PatchRecordBody {
   suffix?: string;
   tagIds?: number[];
+  contactIds?: number[];
 }
 
 interface RecordWithTags {
@@ -48,6 +49,7 @@ interface RecordWithTags {
   created_at: number;
   updated_at: number;
   tags: Array<{ id: number; name: string; parent_id: number | null; parent_name: string | null }>;
+  participants: Array<{ id: number; name: string; email: string | null }>;
   remaining_today?: number;
   transcription_progress?: { currentChunk: number; totalChunks: number; percent: number } | null;
 }
@@ -69,10 +71,17 @@ async function getRecordWithTags(recordId: number): Promise<RecordWithTags | nul
     .leftJoin(parents, eq(parents.id, tags.parent_id))
     .where(eq(recordTags.record_id, recordId));
 
+  const participants = await db
+    .select({ id: contacts.id, name: contacts.name, email: contacts.email })
+    .from(contacts)
+    .innerJoin(recordContacts, eq(contacts.id, recordContacts.contact_id))
+    .where(eq(recordContacts.record_id, recordId))
+    .orderBy(asc(contacts.name));
+
   const dailyLimit = parseInt(process.env['LLM_DAILY_LIMIT'] ?? '5', 10);
   const remaining = await getRemainingToday(dailyLimit);
 
-  const result: RecordWithTags = { ...record, tags: tagRows, remaining_today: remaining };
+  const result: RecordWithTags = { ...record, tags: tagRows, participants, remaining_today: remaining };
   if (record.status === 'transcribing') {
     result.transcription_progress = getTranscriptionProgress();
   }
@@ -239,7 +248,7 @@ export async function registerRecordRoutes(app: FastifyInstance): Promise<void> 
       if (isNaN(id)) {
         return reply.status(400).send({ error: 'Invalid record ID', statusCode: 400 });
       }
-      const { suffix, tagIds } = req.body;
+      const { suffix, tagIds, contactIds } = req.body;
 
       // Validate input
       if (suffix !== undefined && typeof suffix !== 'string') {
@@ -248,10 +257,26 @@ export async function registerRecordRoutes(app: FastifyInstance): Promise<void> 
       if (tagIds !== undefined && (!Array.isArray(tagIds) || !tagIds.every((id) => typeof id === 'number'))) {
         return reply.status(400).send({ error: 'tagIds must be an array of numbers', statusCode: 400 });
       }
+      if (
+        contactIds !== undefined &&
+        (!Array.isArray(contactIds) || !contactIds.every((cid) => typeof cid === 'number'))
+      ) {
+        return reply.status(400).send({ error: 'contactIds must be an array of numbers', statusCode: 400 });
+      }
 
       const [existingRecord] = await db.select().from(records).where(eq(records.id, id));
       if (!existingRecord) {
         return reply.status(404).send({ error: 'Record not found', statusCode: 404 });
+      }
+
+      if (contactIds !== undefined && contactIds.length > 0) {
+        const known = await db
+          .select({ id: contacts.id })
+          .from(contacts)
+          .where(inArray(contacts.id, [...new Set(contactIds)]));
+        if (known.length !== new Set(contactIds).size) {
+          return reply.status(400).send({ error: 'Unknown contact id', statusCode: 400 });
+        }
       }
 
       if (suffix !== undefined) {
@@ -270,6 +295,23 @@ export async function registerRecordRoutes(app: FastifyInstance): Promise<void> 
           }
         });
         // Update updated_at after tag change
+        await db
+          .update(records)
+          .set({ updated_at: Math.floor(Date.now() / 1000) })
+          .where(eq(records.id, id));
+      }
+
+      if (contactIds !== undefined) {
+        const unique = [...new Set(contactIds)];
+        // Replace all participants in one transaction.
+        db.transaction((tx) => {
+          tx.delete(recordContacts).where(eq(recordContacts.record_id, id)).run();
+          if (unique.length > 0) {
+            tx.insert(recordContacts)
+              .values(unique.map((cid) => ({ record_id: id, contact_id: cid })))
+              .run();
+          }
+        });
         await db
           .update(records)
           .set({ updated_at: Math.floor(Date.now() / 1000) })

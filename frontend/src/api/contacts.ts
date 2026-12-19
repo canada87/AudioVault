@@ -10,6 +10,13 @@ export interface Contact {
   projects: Array<{ id: number; title: string }>;
 }
 
+// A project's contact: added by hand (`manual`, removable) and/or inherited from the participants
+// of the project's included recordings (`recordings`).
+export interface ProjectContact extends Contact {
+  manual: boolean;
+  recordings: Array<{ id: number; name: string }>;
+}
+
 export interface ContactInput {
   name: string;
   role: string | null;
@@ -51,8 +58,8 @@ export async function deleteContact(id: number): Promise<void> {
   return handleResponse<void>(await fetch(`${BASE_URL}/contacts/${id}`, { method: 'DELETE' }));
 }
 
-export async function fetchProjectContacts(projectId: number): Promise<Contact[]> {
-  return handleResponse<Contact[]>(await fetch(`${BASE_URL}/projects/${projectId}/contacts`));
+export async function fetchProjectContacts(projectId: number): Promise<ProjectContact[]> {
+  return handleResponse<ProjectContact[]>(await fetch(`${BASE_URL}/projects/${projectId}/contacts`));
 }
 
 // Link an existing contact, or create a new one and link it in one step.

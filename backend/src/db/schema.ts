@@ -169,6 +169,23 @@ export const projectContacts = sqliteTable(
   }),
 );
 
+// Participants of one recording (set by the watcher from the sidecar JSON, or by hand). A project's
+// contacts are project_contacts plus the participants of its included recordings, computed on read.
+export const recordContacts = sqliteTable(
+  'record_contacts',
+  {
+    record_id: integer('record_id')
+      .notNull()
+      .references(() => records.id, { onDelete: 'cascade' }),
+    contact_id: integer('contact_id')
+      .notNull()
+      .references(() => contacts.id, { onDelete: 'cascade' }),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.record_id, t.contact_id] }),
+  }),
+);
+
 // Files attached to a project. The bytes live on disk (see services/documents.ts); only metadata is
 // stored here. Like notes and contacts, they are never used to generate reports.
 export const projectDocuments = sqliteTable('project_documents', {

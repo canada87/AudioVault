@@ -26,7 +26,7 @@ import type { ProjectSection } from './queries';
 
 const INSTRUCTIONS = [
   'AudioVault stores meeting recordings (transcript + LLM summary + tags), projects and contacts. Everything is read-only.',
-  'A project = a tag filter (which recordings belong to it) + a running report + notes + documents + contacts.',
+  'A project = a tag filter (which recordings belong to it) + a running report + notes + documents + contacts (added by hand, plus the participants of its included recordings).',
   'Be economical: search/list tools return compact rows without bodies. Typical flow:',
   'search_recordings -> get_recordings (summaries) -> read_transcript with `query` only if the summary is not enough.',
   'For projects: list_projects -> get_project asking only for the sections you need -> read_document for attached files.',
@@ -114,7 +114,7 @@ export function buildMcpServer(): McpServer {
     {
       title: 'Get recordings',
       description:
-        'Summary, notes, tags and metadata for up to 10 recordings by id, in one call. Also reports transcript_length ' +
+        'Summary, notes, tags, participants and metadata for up to 10 recordings by id, in one call. Also reports transcript_length ' +
         '(characters); the transcript itself is not included — use read_transcript.',
       inputSchema: { ids: z.array(z.number().int()).min(1).max(10).describe('Recording ids') },
       annotations: { title: 'Get recordings', ...READ_ONLY },
