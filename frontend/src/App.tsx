@@ -26,9 +26,9 @@ export default function App(): React.ReactElement {
       <div className="flex h-screen bg-background">
         {/* Sidebar */}
         <nav className="w-16 md:w-56 flex flex-col border-r border-border bg-card shrink-0">
-          <div className="p-4 border-b border-border">
+          <div className="p-4 border-b border-border flex items-center gap-2">
+            <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
             <span className="hidden md:block text-lg font-bold text-foreground">AudioVault</span>
-            <span className="md:hidden text-lg font-bold text-foreground">AV</span>
           </div>
           <ul className="flex flex-col gap-1 p-2 flex-1">
             {navItems.map(({ to, icon: Icon, label, end }) => (
