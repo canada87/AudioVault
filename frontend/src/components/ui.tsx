@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Check, Copy, Loader2, X } from 'lucide-react';
 
 // Shared building blocks so pages stop repeating long Tailwind strings.
 
@@ -71,6 +71,39 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
     </button>
   );
 });
+
+/** Icon button that copies `text`; the icon turns into a check (or an X on failure) for a moment. */
+export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }): React.ReactElement {
+  const [state, setState] = React.useState<'idle' | 'ok' | 'fail'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return undefined;
+    const t = setTimeout(() => setState('idle'), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  const copy = async () => {
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(text);
+      else {
+        // The app is served over plain http on the LAN, where navigator.clipboard does not exist.
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) throw new Error('copy failed');
+      }
+      setState('ok');
+    } catch {
+      setState('fail');
+    }
+  };
+  const icon = state === 'ok' ? Check : state === 'fail' ? X : Copy;
+  const shown = state === 'ok' ? 'Copied' : state === 'fail' ? 'Copy failed' : label;
+  return <IconButton label={shown} icon={icon} onClick={copy} />;
+}
 
 /** Closes a popover on outside click or Escape. */
 export function useDismiss(open: boolean, onClose: () => void, ref: React.RefObject<HTMLElement>): void {

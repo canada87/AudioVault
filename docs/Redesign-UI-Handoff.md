@@ -4,15 +4,16 @@ last_updated: 2026-12-21
 ---
 
 ## Quando usarlo
-Riapre il rifacimento dell'interfaccia di AudioVault. Il redesign è implementato su tutto il
-frontend e verificato nel browser, ma **non è ancora committato**: si riparte dal commit.
+**Lavoro chiuso:** il redesign (più il pulsante di copia di sommario e trascrizione) è su `main`
+ed è uscito con la release v1.2.0. La pagina resta come ricetta del backend di prova con dati finti
+e come elenco delle decisioni e dei limiti noti del redesign; i passi in «Cosa voglio adesso» sono fatti.
 
 ## Il prompt
 
 ```text
 ## Dove sono le cose
 - Repository: C:\Users\ajaca\OneDrive\ponte\programmi\python\vargroup\repository\PersonalProjects\AudioVault
-  (git, branch `redesign-ui` creato da `main`; tutte le modifiche sono nel working tree, non committate).
+  (git, branch `redesign-ui` creato da `main`; redesign committato in 20345c8, non pushato).
 - Prima di tutto leggi AudioVault/CLAUDE.md: la sezione "Repo layout > frontend/src" è già aggiornata
   alla nuova struttura (RecordingsPage, RecordDetail = lettore, Player, TagPicker, ui.tsx, lib/tags.ts,
   lib/records.ts…) e non la ripeto qui.
@@ -71,10 +72,8 @@ Risultati negativi (già provato, non funziona):
   ora gli input sono esclusi (index.css), il focus lo disegna il contenitore.
 
 ## Cosa voglio adesso
-1. Commit sul branch `redesign-ui` (l'utente l'ha chiesto). Lo stage è a metà (alcuni file aggiunti
-   con intent-to-add, altri no): `git add -A frontend CLAUDE.md docs`, controlla con `git status` che
-   non entri altro (es. .claude/), rilancia `cd frontend && npx tsc --noEmit`, poi committa. Prefisso
-   `feat: …` come nel log; la lingua nel log è mista, usa l'inglese. Niente push senza chiedere.
+1. (Fatto: commit 20345c8.) Commit successivi: prefisso `feat:`/`fix:` come nel log, in inglese.
+   Niente push senza chiedere.
 2. Raccogliere i ritocchi che l'utente trova provando lui il branch (come lo prova lo decide lui:
    chiediglielo se serve) e applicarli uno alla volta, con type-check e prova nel browser sul backend
    di prova.

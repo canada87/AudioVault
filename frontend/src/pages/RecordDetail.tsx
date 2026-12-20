@@ -38,7 +38,7 @@ import TagPicker from '../components/TagPicker';
 import { formatDuration } from '../components/DurationDisplay';
 import ConfirmDialog from '../components/ConfirmDialog';
 import RecordParticipantsBox from '../components/RecordParticipantsBox';
-import { Button, IconButton, MenuItem, popoverClass, useDismiss } from '../components/ui';
+import { Button, CopyButton, IconButton, MenuItem, popoverClass, useDismiss } from '../components/ui';
 import { usePlayer } from '../components/Player';
 import { useAppStore } from '../store/useAppStore';
 import { recordTitle } from '../lib/records';
@@ -458,6 +458,17 @@ export default function RecordDetail({ recordId, onClose }: RecordDetailProps): 
               {label}
             </button>
           ))}
+          {/* copies the raw markdown of what the active tab shows */}
+          {activeTab === 'summary' && (record.summary || record.notes) && (
+            <span className="ml-auto -mt-1.5">
+              <CopyButton label="Copy summary" text={[record.summary, record.notes].filter(Boolean).join('\n\n')} />
+            </span>
+          )}
+          {activeTab === 'transcription' && record.transcription && (
+            <span className="ml-auto -mt-1.5">
+              <CopyButton label="Copy transcript" text={record.transcription} />
+            </span>
+          )}
         </div>
 
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`} className="pt-2">
