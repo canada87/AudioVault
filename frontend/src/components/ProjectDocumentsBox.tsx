@@ -14,6 +14,7 @@ import {
 } from '../api/documents';
 import type { ProjectDocument } from '../api/documents';
 import ConfirmDialog from './ConfirmDialog';
+import { Card, IconButton } from './ui';
 
 interface UploadItem {
   key: string;
@@ -100,19 +101,15 @@ export default function ProjectDocumentsBox({ projectId }: { projectId: number }
   const openPicker = (): void => inputRef.current?.click();
 
   return (
-    <div className="bg-card rounded-lg border border-border p-4">
-      <div className="mb-1">
-        <span className="text-xs font-medium text-muted-foreground">
-          Documents{documents.length > 0 && ` (${documents.length})`}
-        </span>
-      </div>
-      <p className="text-xs text-muted-foreground mb-3">
+    <div className="space-y-4">
+      <p className="text-[13px] text-muted-foreground">
         Files kept with this project — stored locally, never used to generate reports.
       </p>
 
       <div
         role="button"
         tabIndex={0}
+        aria-label="Upload documents"
         onClick={openPicker}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -134,12 +131,12 @@ export default function ProjectDocumentsBox({ projectId }: { projectId: number }
           }
         }}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-5 text-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring ${
-          dragging ? 'border-primary bg-primary/10' : 'border-input hover:border-primary/60 hover:bg-accent/40'
+        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-7 text-center cursor-pointer transition-colors ${
+          dragging ? 'border-primary bg-primary-soft' : 'border-input bg-background hover:border-primary/60 hover:bg-primary-soft/50'
         }`}
       >
-        <UploadCloud className={`w-6 h-6 ${dragging ? 'text-primary' : 'text-muted-foreground'}`} />
-        <span className="text-sm text-foreground">
+        <UploadCloud className={`w-7 h-7 ${dragging ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden />
+        <span className="text-sm font-medium text-foreground">
           {dragging ? 'Drop to upload' : 'Drag documents here, or click to browse'}
         </span>
         <span className="text-xs text-muted-foreground">
@@ -160,68 +157,62 @@ export default function ProjectDocumentsBox({ projectId }: { projectId: number }
       </div>
 
       {uploads.length > 0 && (
-        <ul className="mt-2 space-y-1">
+        <ul className="space-y-1.5">
           {uploads.map((u) => (
             <li
               key={u.key}
-              className={`flex items-start gap-2 text-xs rounded px-2 py-1.5 ${
-                u.status === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'
+              className={`flex items-center gap-2 text-[13px] rounded-lg px-3 py-2 ${
+                u.status === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'
               }`}
             >
-              {u.status === 'uploading' && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 mt-px" />}
+              {u.status === 'uploading' && <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden />}
               <span className="flex-1 min-w-0">
                 <span className="font-medium break-all">{u.name}</span>
                 {u.status === 'uploading' ? ' — uploading…' : ` — ${u.error}`}
               </span>
               {u.status === 'error' && (
-                <button
-                  type="button"
+                <IconButton
+                  label="Dismiss"
+                  icon={X}
                   onClick={() => setUploads((prev) => prev.filter((x) => x.key !== u.key))}
-                  className="shrink-0 opacity-70 hover:opacity-100"
-                  aria-label="Dismiss"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  className="!w-7 !h-7 !text-destructive"
+                />
               )}
             </li>
           ))}
         </ul>
       )}
 
-      {deleteError && <p className="mt-2 text-xs text-destructive">{deleteError}</p>}
+      {deleteError && <p className="text-[13px] text-destructive">{deleteError}</p>}
 
       {isLoading ? (
-        <Loader2 className="mt-3 w-4 h-4 animate-spin text-muted-foreground" />
+        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" aria-label="Loading documents" />
       ) : documents.length === 0 ? (
-        uploads.length === 0 && <p className="mt-3 text-xs text-muted-foreground">No documents yet.</p>
+        uploads.length === 0 && (
+          <p className="text-[13px] text-muted-foreground">No documents yet — drop a brief, a contract or slides above.</p>
+        )
       ) : (
-        <ul className="mt-3 divide-y divide-border">
+        <Card className="divide-y divide-border overflow-hidden">
           {documents.map((doc) => (
-            <li key={doc.id} className="flex items-center gap-2 py-2">
-              <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
+            <div key={doc.id} className="group flex items-center gap-3 px-4 py-3 hover:bg-background transition-colors">
+              <span className="grid place-items-center w-9 h-9 rounded-lg bg-muted shrink-0">
+                <FileText className="w-4 h-4 text-muted-foreground" aria-hidden />
+              </span>
               <a
                 href={isPdf(doc) ? documentViewUrl(projectId, doc.id) : documentDownloadUrl(projectId, doc.id)}
                 {...(isPdf(doc) ? { target: '_blank', rel: 'noopener noreferrer' } : { download: doc.name })}
                 title={isPdf(doc) ? 'Click to open in a new tab' : 'Click to download'}
-                className="flex-1 min-w-0 group"
+                className="flex-1 min-w-0 cursor-pointer rounded"
               >
-                <div className="text-sm text-foreground truncate group-hover:underline">{doc.name}</div>
+                <div className="text-sm font-medium text-foreground truncate group-hover:underline">{doc.name}</div>
                 <div className="text-xs text-muted-foreground">
                   {formatBytes(doc.size_bytes)} · {format(new Date(doc.created_at * 1000), 'MMM d, yyyy HH:mm')}
                 </div>
               </a>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(doc)}
-                className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
-                aria-label={`Delete ${doc.name}`}
-                title="Delete document"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </li>
+              <IconButton label={`Delete ${doc.name}`} icon={Trash2} tone="danger" onClick={() => setConfirmDelete(doc)} />
+            </div>
           ))}
-        </ul>
+        </Card>
       )}
 
       <ConfirmDialog

@@ -3,45 +3,41 @@ import type { AudioRecord } from '../api/records';
 
 type Status = AudioRecord['status'];
 
-const statusConfig: Record<Status, { label: string; className: string }> = {
-  pending: {
-    label: 'Pending',
-    className: 'bg-gray-100 text-gray-700 border-gray-200',
-  },
-  transcribing: {
-    label: 'Transcribing',
-    className: 'bg-blue-100 text-blue-700 border-blue-200',
-  },
-  transcribed: {
-    label: 'Transcribed',
-    className: 'bg-teal-100 text-teal-700 border-teal-200',
-  },
-  processing: {
-    label: 'Processing',
-    className: 'bg-amber-100 text-amber-700 border-amber-200',
-  },
-  done: {
-    label: 'Done',
-    className: 'bg-green-100 text-green-700 border-green-200',
-  },
-  error: {
-    label: 'Error',
-    className: 'bg-red-100 text-red-700 border-red-200',
-  },
+// Dot + label: colour is never the only signal.
+export const STATUS_CONFIG: Record<Status, { label: string; dot: string; busy?: boolean }> = {
+  pending: { label: 'Pending', dot: 'bg-stone-400' },
+  transcribing: { label: 'Transcribing', dot: 'bg-blue-600', busy: true },
+  transcribed: { label: 'Transcribed', dot: 'bg-teal-600' },
+  processing: { label: 'Summarizing', dot: 'bg-amber-600', busy: true },
+  done: { label: 'Done', dot: 'bg-lime-600' },
+  error: { label: 'Error', dot: 'bg-red-600' },
 };
 
 interface StatusBadgeProps {
   status: Status;
   className?: string;
+  /** Optional transcription progress, shown as a thin bar. */
+  percent?: number | null;
 }
 
-export default function StatusBadge({ status, className = '' }: StatusBadgeProps): React.ReactElement {
-  const config = statusConfig[status] ?? statusConfig.pending;
+export default function StatusBadge({ status, className = '', percent }: StatusBadgeProps): React.ReactElement {
+  const config = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${config.className} ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
+        status === 'error' ? 'text-destructive' : 'text-foreground/80'
+      } ${className}`}
     >
+      <span className={`w-[7px] h-[7px] rounded-full ${config.dot} ${config.busy ? 'animate-pulse' : ''}`} aria-hidden />
       {config.label}
+      {percent != null && percent > 0 && (
+        <>
+          <span className="w-14 h-1 rounded bg-blue-100 overflow-hidden" aria-hidden>
+            <span className="block h-full bg-blue-600 rounded transition-all" style={{ width: `${percent}%` }} />
+          </span>
+          <span className="tabular-nums">{percent}%</span>
+        </>
+      )}
     </span>
   );
 }

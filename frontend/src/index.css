@@ -1,51 +1,38 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/newsreader/opsz.css';
+@import '@fontsource-variable/jetbrains-mono';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Warm "reader" palette. Semantic names are kept from the old shadcn setup so every page
+   picks the palette up through the same Tailwind classes (bg-card, text-muted-foreground…). */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 36 33% 97%;        /* #faf8f5 page */
+    --foreground: 24 10% 15%;        /* #292524 ink */
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 24 10% 15%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --popover-foreground: 24 10% 15%;
+    --primary: 17 79% 34%;           /* #9a3412 brand */
+    --primary-foreground: 0 0% 100%;
+    --primary-soft: 24 85% 95%;      /* #fdeee3 */
+    --secondary: 35 27% 92%;         /* #f0ebe4 */
+    --secondary-foreground: 24 10% 15%;
+    --muted: 33 30% 94%;             /* #f5f1ec sunk */
+    --muted-foreground: 25 6% 42%;   /* ≥4.5:1 on page and white */
+    --faint: 25 7% 64%;              /* icons, dividers: not for body text */
+    --accent: 35 27% 92%;
+    --accent-foreground: 24 10% 15%;
+    --destructive: 0 74% 42%;        /* #b91c1c */
+    --destructive-foreground: 0 0% 100%;
+    --success: 85 85% 35%;
+    --border: 33 21% 91%;            /* #ece7e1 */
+    --input: 33 20% 85%;
+    --ring: 17 79% 34%;
+    --radius: 0.625rem;
   }
 }
 
@@ -54,24 +41,104 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  /* Text fields draw their own focus state (border + soft ring, often on a wrapper) */
+  :focus-visible:not(input):not(textarea):not(select) {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-/* react-big-calendar overrides */
+@layer components {
+  /* Inputs share one look everywhere */
+  .field-input {
+    @apply w-full px-3 py-2 text-sm rounded-lg border border-input bg-card text-foreground placeholder:text-muted-foreground/80
+      focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/15 disabled:opacity-50;
+  }
+  input:focus-visible, textarea:focus-visible, select:focus-visible {
+    @apply outline-none;
+  }
+  .field-label {
+    @apply text-[12.5px] font-semibold text-foreground;
+  }
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.07em] text-muted-foreground;
+  }
+
+  /* Tag family colour comes in through --c (see components/tagColors.ts) */
+  .tag-pill {
+    @apply inline-flex items-center gap-1 rounded-full border text-[12.5px] leading-5 px-2.5;
+    background: color-mix(in srgb, var(--c) 10%, white);
+    color: color-mix(in srgb, var(--c) 82%, black);
+    border-color: color-mix(in srgb, var(--c) 24%, white);
+  }
+  .tag-token {
+    @apply inline-flex items-center gap-1 rounded-md text-[12.5px] font-medium leading-5 pl-2 pr-0.5;
+    background: color-mix(in srgb, var(--c) 12%, white);
+    color: color-mix(in srgb, var(--c) 85%, black);
+  }
+  .tag-mini {
+    @apply inline-flex items-center gap-1 text-xs font-medium;
+    color: color-mix(in srgb, var(--c) 80%, black);
+  }
+  .tag-dot {
+    @apply inline-block w-1.5 h-1.5 rounded-full shrink-0;
+    background: var(--c);
+  }
+  .folder-dot {
+    @apply inline-block w-2.5 h-2.5 rounded-[3px] shrink-0;
+    background: var(--c);
+  }
+
+  /* Long-form text (summaries, reports) */
+  .reading {
+    @apply prose max-w-none font-serif text-[18px] leading-[1.7] text-foreground
+      prose-headings:font-sans prose-headings:text-[11.5px] prose-headings:font-semibold prose-headings:uppercase
+      prose-headings:tracking-[0.08em] prose-headings:text-primary prose-headings:mt-6 prose-headings:mb-1.5
+      prose-strong:text-foreground prose-li:my-1 prose-li:marker:text-muted-foreground prose-a:text-primary
+      prose-p:my-2 prose-ul:my-2;
+  }
+}
+
+/* react-big-calendar */
 .rbc-calendar {
-  @apply font-sans;
+  @apply font-sans text-sm;
 }
-
 .rbc-header {
-  @apply py-2 text-sm font-medium text-muted-foreground;
+  @apply py-2 text-[11px] font-semibold uppercase tracking-[0.07em] text-muted-foreground bg-background;
 }
-
-.rbc-event {
-  @apply bg-primary text-primary-foreground text-xs rounded px-1;
+.rbc-month-view, .rbc-time-view, .rbc-agenda-view {
+  @apply rounded-xl border-border bg-card overflow-hidden;
 }
-
+.rbc-day-bg + .rbc-day-bg, .rbc-month-row + .rbc-month-row, .rbc-header + .rbc-header {
+  @apply border-border;
+}
+.rbc-off-range-bg {
+  @apply bg-background;
+}
 .rbc-today {
-  @apply bg-accent;
+  @apply bg-[hsl(var(--primary-soft))];
+}
+.rbc-event {
+  @apply rounded-md text-xs px-1.5 py-0.5 border-0 border-l-[3px] border-solid;
+  background: color-mix(in srgb, var(--c, #78716c) 12%, white);
+  color: color-mix(in srgb, var(--c, #78716c) 85%, black);
+  border-left-color: var(--c, #78716c);
+}
+.rbc-event.rbc-selected {
+  background: color-mix(in srgb, var(--c, #78716c) 22%, white);
+}
+.rbc-toolbar button {
+  @apply rounded-lg border-input text-sm text-foreground;
+}
+.rbc-toolbar button.rbc-active, .rbc-toolbar button:active {
+  @apply bg-secondary shadow-none;
 }

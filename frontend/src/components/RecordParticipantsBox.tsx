@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Users, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { patchRecord } from '../api/records';
 import type { AudioRecord } from '../api/records';
 import { fetchContacts } from '../api/contacts';
+import { Avatar, popoverClass, useDismiss } from './ui';
 
 interface RecordParticipantsBoxProps {
   record: AudioRecord;
@@ -15,6 +16,8 @@ export default function RecordParticipantsBox({ record }: RecordParticipantsBoxP
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), ref);
 
   const { data: allContacts = [] } = useQuery({ queryKey: ['contacts'], queryFn: fetchContacts });
 
@@ -22,6 +25,7 @@ export default function RecordParticipantsBox({ record }: RecordParticipantsBoxP
     mutationFn: (contactIds: number[]) => patchRecord(record.id, { contactIds }),
     onSuccess: (updated) => {
       queryClient.setQueryData(['record', record.id], updated);
+      void queryClient.invalidateQueries({ queryKey: ['records'] });
       void queryClient.invalidateQueries({ queryKey: ['project-contacts'] });
       void queryClient.invalidateQueries({ queryKey: ['contacts'] });
     },
@@ -39,63 +43,75 @@ export default function RecordParticipantsBox({ record }: RecordParticipantsBoxP
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Users className="w-4 h-4 text-muted-foreground" />
-        <span className="text-sm font-medium text-foreground">Participants</span>
-      </div>
-      {record.participants.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {record.participants.map((p) => (
-            <span
-              key={p.id}
-              title={p.email ?? undefined}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border border-border bg-muted text-foreground"
-            >
-              {p.name}
-              <button
-                type="button"
-                onClick={() => mutation.mutate(currentIds.filter((id) => id !== p.id))}
-                disabled={mutation.isPending}
-                className="rounded-full hover:text-destructive disabled:opacity-50"
-                aria-label={`Remove ${p.name}`}
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="relative">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 200)}
-          placeholder="Add participant from contacts..."
-          className="w-full px-3 py-1.5 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-        />
-        {open && candidates.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 bg-popover border border-border rounded-md shadow-lg z-10 max-h-48 overflow-y-auto">
-            {candidates.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onMouseDown={() => add(c.id)}
-                className="w-full text-left px-3 py-2 text-sm hover:bg-accent transition-colors"
-              >
-                {c.name}
-                {c.email && <span className="text-muted-foreground"> · {c.email}</span>}
-              </button>
-            ))}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {record.participants.map((p) => (
+        <span key={p.id} title={p.email ?? undefined} className="inline-flex items-center gap-1.5 rounded-full bg-muted pl-0.5 pr-1 py-0.5 text-[13px]">
+          <Avatar name={p.name} size={22} />
+          {p.name}
+          <button
+            type="button"
+            onClick={() => mutation.mutate(currentIds.filter((id) => id !== p.id))}
+            disabled={mutation.isPending}
+            className="grid place-items-center w-[18px] h-[18px] rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 cursor-pointer"
+            aria-label={`Remove ${p.name}`}
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </span>
+      ))}
+      <div ref={ref} className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className={`inline-flex items-center gap-1 rounded-full border border-dashed px-2.5 py-[2px] text-[12.5px] cursor-pointer ${
+            open ? 'border-solid border-primary text-primary bg-primary-soft' : 'border-input text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Plus className="w-3.5 h-3.5" aria-hidden /> Person
+        </button>
+        {open && (
+          <div className={`${popoverClass} top-full left-0 mt-1.5 w-72`} role="dialog" aria-label="Add a participant">
+            <div className="p-2.5 border-b border-border">
+              <label className="flex items-center gap-2 rounded-lg border border-input px-2.5 py-1.5 focus-within:border-primary">
+                <Search className="w-4 h-4 text-muted-foreground" aria-hidden />
+                <input
+                  autoFocus
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && candidates[0] && add(candidates[0].id)}
+                  placeholder="Search contacts"
+                  aria-label="Search contacts"
+                  className="flex-1 bg-transparent outline-none text-[13.5px]"
+                />
+              </label>
+            </div>
+            <div className="max-h-60 overflow-auto py-1">
+              {candidates.length === 0 ? (
+                <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                  {allContacts.length === 0 ? 'No contacts yet. Add them in Contacts.' : 'No matching contact.'}
+                </p>
+              ) : (
+                candidates.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => add(c.id)}
+                    className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-[13.5px] hover:bg-muted cursor-pointer"
+                  >
+                    <Avatar name={c.name} size={24} />
+                    <span className="min-w-0">
+                      <span className="block truncate">{c.name}</span>
+                      {c.email && <span className="block truncate text-xs text-muted-foreground">{c.email}</span>}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
           </div>
         )}
       </div>
-      {mutation.error && <p className="text-xs text-destructive">{mutation.error.message}</p>}
+      {mutation.error && <p className="w-full text-xs text-destructive">{mutation.error.message}</p>}
     </div>
   );
 }

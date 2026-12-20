@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Loader2, Mail, Pencil, Phone, Plus, Search, Trash2, FolderKanban } from 'lucide-react';
+import { FolderKanban, Loader2, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { fetchContacts, createContact, patchContact, deleteContact } from '../api/contacts';
 import type { Contact } from '../api/contacts';
 import ContactForm from '../components/ContactForm';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { Avatar, Button, EmptyState, IconButton, PageHeader } from '../components/ui';
 
 export default function ContactsPage(): React.ReactElement {
   const queryClient = useQueryClient();
@@ -39,7 +40,11 @@ export default function ContactsPage(): React.ReactElement {
 
   const deleteMutation = useMutation({
     mutationFn: deleteContact,
-    onSuccess: () => { setConfirmDelete(null); invalidate(); },
+    onSuccess: (_d, id) => {
+      setConfirmDelete(null);
+      if (editingId === id) setEditingId(null);
+      invalidate();
+    },
     onError: (e: Error) => { setConfirmDelete(null); setError(e.message); },
   });
 
@@ -53,146 +58,209 @@ export default function ContactsPage(): React.ReactElement {
     );
   }, [contacts, search]);
 
+  const editing = editingId !== null ? contacts.find((c) => c.id === editingId) ?? null : null;
+  const panelOpen = showForm || editing !== null;
+
+  const openEdit = (id: number): void => { setEditingId(id); setShowForm(false); setError(null); };
+  const openNew = (): void => { setShowForm(true); setEditingId(null); setError(null); };
+  const closePanel = (): void => { setShowForm(false); setEditingId(null); setError(null); };
+
   return (
-    <div className="p-6 max-w-4xl space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Contacts</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Everyone you work with and the projects they are linked to. Link contacts to projects from the project page.
-            Contacts are never used to generate reports.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => { setShowForm((v) => !v); setError(null); }}
-          className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          New contact
-        </button>
-      </div>
-
-      {showForm && (
-        <div className="bg-card rounded-lg border border-border p-4">
-          <ContactForm
-            submitLabel="Create"
-            pending={createMutation.isPending}
-            error={error}
-            onSubmit={(values) => createMutation.mutate(values)}
-            onCancel={() => { setShowForm(false); setError(null); }}
-          />
-        </div>
-      )}
-
-      {error && !showForm && editingId === null && <p className="text-sm text-destructive">{error}</p>}
-
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, role, email, phone, project..."
-          className="w-full pl-9 pr-4 py-2 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+    <div className="flex h-full min-h-0">
+      <div className={`flex-1 min-w-0 overflow-auto ${panelOpen ? 'hidden md:block' : ''}`}>
+        <PageHeader
+          title="Contacts"
+          subtitle={`${contacts.length} ${contacts.length === 1 ? 'person' : 'people'} · link them to projects from the project page`}
+          actions={
+            <>
+              <div className="relative w-[300px] max-w-full">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint" aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Search contacts"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Name, role, email, phone, project"
+                  className="field-input pl-9"
+                />
+              </div>
+              <Button variant="primary" icon={Plus} onClick={openNew}>
+                New contact
+              </Button>
+            </>
+          }
         />
-      </div>
 
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">
-            {contacts.length === 0 ? 'No contacts yet.' : 'No contact matches your search.'}
-          </div>
-        ) : (
-          <ul className="divide-y divide-border">
-            {filtered.map((c) =>
-              editingId === c.id ? (
-                <li key={c.id} className="p-4">
-                  <ContactForm
-                    initial={c}
-                    submitLabel="Save"
-                    pending={editMutation.isPending}
-                    error={error}
-                    hint={
-                      c.projects.length > 1
-                        ? `Linked to ${c.projects.length} projects: changes apply to all of them.`
-                        : undefined
-                    }
-                    onSubmit={(values) => editMutation.mutate({ id: c.id, values })}
-                    onCancel={() => { setEditingId(null); setError(null); }}
-                  />
-                </li>
-              ) : (
-                <li key={c.id} className="flex items-start gap-3 px-4 py-3">
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="text-sm font-medium text-foreground">
-                      {c.name}
-                      {c.role && <span className="font-normal text-muted-foreground"> · {c.role}</span>}
-                    </div>
-                    {(c.email || c.phone) && (
-                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-                        {c.email && (
-                          <a href={`mailto:${c.email}`} className="flex items-center gap-1 hover:text-foreground break-all">
-                            <Mail className="w-3 h-3 shrink-0" />
+        <div className="px-8 pb-8">
+          {error && !panelOpen && (
+            <p role="alert" className="text-sm text-destructive mb-3">{error}</p>
+          )}
+          <div className="bg-card rounded-xl border border-border overflow-hidden">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" aria-label="Loading" />
+              </div>
+            ) : filtered.length === 0 ? (
+              <EmptyState icon={Users} title={contacts.length === 0 ? 'No contacts yet' : 'No contact matches your search'}>
+                {contacts.length === 0
+                  ? 'Add people you work with. Contacts are never used to generate reports.'
+                  : 'Try a name, a role, an email or a project.'}
+              </EmptyState>
+            ) : (
+              <table className="w-full text-[13.5px] border-collapse">
+                <thead>
+                  <tr className="text-left">
+                    {['Name', 'Role', 'Email', 'Phone', 'Projects'].map((h) => (
+                      <th key={h} scope="col" className="section-label px-3 py-2.5 border-b border-border first:pl-4">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((c) => (
+                    <tr
+                      key={c.id}
+                      tabIndex={0}
+                      onClick={() => openEdit(c.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openEdit(c.id);
+                        }
+                      }}
+                      className={`cursor-pointer border-b border-border last:border-0 transition-colors focus-visible:ring-inset ${
+                        editingId === c.id ? 'bg-primary-soft' : 'hover:bg-muted/60'
+                      }`}
+                    >
+                      <td className="pl-4 pr-3 py-2.5">
+                        <span className="flex items-center gap-2.5">
+                          <Avatar name={c.name} size={30} />
+                          <span className="font-medium text-foreground">{c.name}</span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-foreground">{c.role ?? <span className="text-faint">—</span>}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground break-all">
+                        {c.email ? (
+                          <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="hover:text-primary hover:underline">
                             {c.email}
                           </a>
+                        ) : (
+                          <span className="text-faint">—</span>
                         )}
-                        {c.phone && (
-                          <a href={`tel:${c.phone}`} className="flex items-center gap-1 hover:text-foreground">
-                            <Phone className="w-3 h-3 shrink-0" />
+                      </td>
+                      <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">
+                        {c.phone ? (
+                          <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="hover:text-primary hover:underline">
                             {c.phone}
                           </a>
+                        ) : (
+                          <span className="text-faint">—</span>
                         )}
-                      </div>
-                    )}
-                    {c.notes && <p className="text-xs text-muted-foreground whitespace-pre-wrap">{c.notes}</p>}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {c.projects.length === 0 ? (
-                        <span className="text-xs text-muted-foreground/70">Not linked to any project</span>
-                      ) : (
-                        c.projects.map((p) => (
-                          <Link
-                            key={p.id}
-                            to={`/projects/${p.id}`}
-                            className="flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/70 transition-colors"
-                          >
-                            <FolderKanban className="w-3 h-3" />
-                            {p.title}
-                          </Link>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => { setEditingId(c.id); setError(null); }}
-                      className="p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                      aria-label={`Edit ${c.name}`}
-                      title="Edit"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(c)}
-                      className="p-1.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                      aria-label={`Delete ${c.name}`}
-                      title="Delete"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </li>
-              ),
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {c.projects.length === 0 ? (
+                          <span className="text-faint">—</span>
+                        ) : (
+                          <span className="flex flex-wrap gap-1">
+                            {c.projects.map((p) => (
+                              <Link
+                                key={p.id}
+                                to={`/projects/${p.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-secondary text-secondary-foreground hover:bg-primary-soft hover:text-primary transition-colors"
+                              >
+                                <FolderKanban className="w-3 h-3" aria-hidden />
+                                {p.title}
+                              </Link>
+                            ))}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
-          </ul>
-        )}
+          </div>
+        </div>
       </div>
+
+      {panelOpen && (
+        <aside
+          aria-label={editing ? `Edit ${editing.name}` : 'New contact'}
+          className="w-full md:w-[340px] shrink-0 border-l border-border bg-card overflow-auto p-5 flex flex-col gap-4"
+        >
+          <div className="flex items-center gap-3">
+            {editing ? <Avatar name={editing.name} size={44} /> : <Avatar name="+" size={44} />}
+            <div className="min-w-0 flex-1">
+              <div className="font-serif text-[22px] leading-tight truncate">{editing ? editing.name : 'New contact'}</div>
+              {editing && (
+                <div className="text-[12.5px] text-muted-foreground">
+                  {editing.projects.length === 0
+                    ? 'Not linked to any project'
+                    : `In ${editing.projects.length} project${editing.projects.length === 1 ? '' : 's'}`}
+                </div>
+              )}
+            </div>
+            <IconButton label="Close panel" icon={X} onClick={closePanel} />
+          </div>
+
+          {editing ? (
+            <ContactForm
+              key={editing.id}
+              initial={editing}
+              submitLabel="Save"
+              pending={editMutation.isPending}
+              error={error}
+              hint={
+                editing.projects.length > 1
+                  ? `Linked to ${editing.projects.length} projects: changes apply to all of them.`
+                  : undefined
+              }
+              onSubmit={(values) => editMutation.mutate({ id: editing.id, values })}
+              onCancel={closePanel}
+            />
+          ) : (
+            <ContactForm
+              key="new"
+              submitLabel="Create"
+              pending={createMutation.isPending}
+              error={error}
+              onSubmit={(values) => createMutation.mutate(values)}
+              onCancel={closePanel}
+            />
+          )}
+
+          {editing && (
+            <>
+              {editing.projects.length > 0 && (
+                <div className="space-y-1.5 pt-3 border-t border-border">
+                  <div className="section-label">Projects</div>
+                  <ul className="space-y-0.5">
+                    {editing.projects.map((p) => (
+                      <li key={p.id}>
+                        <Link
+                          to={`/projects/${p.id}`}
+                          className="flex items-center gap-2 px-2 py-1.5 -mx-2 rounded-lg text-sm text-foreground hover:bg-muted transition-colors"
+                        >
+                          <FolderKanban className="w-4 h-4 text-faint" aria-hidden />
+                          {p.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="mt-auto pt-3 border-t border-border">
+                <Button variant="danger-ghost" size="sm" icon={Trash2} onClick={() => setConfirmDelete(editing)}>
+                  Delete contact
+                </Button>
+              </div>
+            </>
+          )}
+        </aside>
+      )}
 
       <ConfirmDialog
         open={confirmDelete !== null}

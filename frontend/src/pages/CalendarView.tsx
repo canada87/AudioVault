@@ -1,13 +1,26 @@
 import React, { useState, useMemo } from 'react';
-import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
-import { format, parse, startOfWeek, getDay } from 'date-fns';
+import { Calendar, dateFnsLocalizer, type View } from 'react-big-calendar';
+import {
+  format,
+  parse,
+  startOfWeek,
+  getDay,
+  addDays,
+  addMonths,
+  addWeeks,
+  isSameDay,
+  isSameMonth,
+  isSameWeek,
+} from 'date-fns';
 import { enUS } from 'date-fns/locale/en-US';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { fetchRecords } from '../api/records';
 import type { AudioRecord } from '../api/records';
-import RecordDetail from './RecordDetail';
-import 'react-big-calendar/lib/css/react-big-calendar.css';
+import { familyColor } from '../components/tagColors';
+import { recordTitle } from '../lib/records';
+import { Button, IconButton, PageHeader, Segmented } from '../components/ui';
 
 const locales = { 'en-US': enUS };
 
@@ -27,8 +40,25 @@ interface CalendarEvent {
   resource: AudioRecord;
 }
 
+type CalView = 'month' | 'week' | 'day';
+
+const VIEW_OPTIONS: { value: CalView; label: string }[] = [
+  { value: 'month', label: 'Month' },
+  { value: 'week', label: 'Week' },
+  { value: 'day', label: 'Day' },
+];
+
+const STEP: Record<CalView, (d: Date, n: number) => Date> = { month: addMonths, week: addWeeks, day: addDays };
+const SAME: Record<CalView, (a: Date, b: Date) => boolean> = {
+  month: isSameMonth,
+  week: (a, b) => isSameWeek(a, b, { weekStartsOn: 0 }),
+  day: isSameDay,
+};
+
 export default function CalendarView(): React.ReactElement {
-  const [selectedRecordId, setSelectedRecordId] = useState<number | null>(null);
+  const navigate = useNavigate();
+  const [date, setDate] = useState(() => new Date());
+  const [view, setView] = useState<CalView>('month');
 
   // Fetch all records without pagination for calendar
   const { data, isLoading } = useQuery({
@@ -43,11 +73,11 @@ export default function CalendarView(): React.ReactElement {
       const start = new Date(record.recorded_at * 1000);
       const durationMs = (record.duration_seconds ?? 3600) * 1000;
       const end = new Date(start.getTime() + durationMs);
-      const displayName = record.display_name ?? record.original_name;
+      const { base, title } = recordTitle(record);
 
       return {
         id: record.id,
-        title: displayName.replace(/\.\w+$/, ''),
+        title: title ?? base,
         start,
         end,
         resource: record,
@@ -55,86 +85,63 @@ export default function CalendarView(): React.ReactElement {
     });
   }, [data]);
 
-  const eventStyleGetter = (event: CalendarEvent): { style: React.CSSProperties } => {
-    const statusColors: Record<string, string> = {
-      pending: '#6b7280',
-      transcribing: '#3b82f6',
-      transcribed: '#14b8a6',
-      processing: '#f59e0b',
-      done: '#22c55e',
-      error: '#ef4444',
-    };
-    const color = statusColors[event.resource.status] ?? '#6b7280';
-    return {
-      style: {
-        backgroundColor: color,
-        borderRadius: '4px',
-        border: 'none',
-        color: 'white',
-        fontSize: '11px',
-        padding: '1px 4px',
-      },
-    };
+  // Colour by the family (parent folder) of the first tag; untagged events keep the default from index.css.
+  const eventPropGetter = (event: CalendarEvent): { style?: React.CSSProperties } => {
+    const tag = event.resource.tags?.[0];
+    return tag ? { style: { '--c': familyColor(tag) } as React.CSSProperties } : {};
   };
 
-  const handleSelectEvent = (event: CalendarEvent): void => {
-    setSelectedRecordId(event.id);
-  };
+  const title =
+    view === 'day' ? format(date, 'EEEE d MMMM yyyy') : view === 'week' ? `Week of ${format(startOfWeek(date), 'd MMMM yyyy')}` : format(date, 'MMMM yyyy');
+  const inRange = events.filter((e) => SAME[view](e.start, date)).length;
+  const period = view === 'month' ? 'this month' : view === 'week' ? 'this week' : 'this day';
 
   return (
-    <div className="flex h-full">
-      {/* Calendar */}
-      <div className={`flex-1 p-4 min-w-0 ${selectedRecordId !== null ? 'hidden md:block' : ''}`}>
-        <h1 className="text-xl font-bold text-foreground mb-4">Calendar</h1>
+    <div className="flex flex-col h-full min-h-0">
+      <PageHeader
+        title={title}
+        subtitle={`${inRange} recording${inRange === 1 ? '' : 's'} ${period}`}
+        actions={
+          <>
+            <IconButton label={`Previous ${view}`} icon={ChevronLeft} onClick={() => setDate((d) => STEP[view](d, -1))} />
+            <Button size="sm" onClick={() => setDate(new Date())}>
+              Today
+            </Button>
+            <IconButton label={`Next ${view}`} icon={ChevronRight} onClick={() => setDate((d) => STEP[view](d, 1))} />
+            <span className="ml-2">
+              <Segmented label="Calendar view" value={view} options={VIEW_OPTIONS} onChange={setView} />
+            </span>
+          </>
+        }
+      />
 
+      <div className="flex-1 min-h-[480px] px-8 pb-6">
         {isLoading ? (
           <div className="flex items-center justify-center h-40">
-            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" aria-label="Loading" />
           </div>
         ) : (
-          <div className="bg-card rounded-lg border border-border p-4" style={{ height: 'calc(100vh - 140px)' }}>
-            <Calendar
-              localizer={localizer}
-              events={events}
-              startAccessor="start"
-              endAccessor="end"
-              onSelectEvent={handleSelectEvent}
-              eventPropGetter={eventStyleGetter}
-              views={['month', 'week', 'day']}
-              defaultView="month"
-              popup
-              style={{ height: '100%' }}
-            />
-          </div>
-        )}
-
-        {/* Legend */}
-        <div className="flex flex-wrap gap-4 mt-3 text-xs text-muted-foreground">
-          {[
-            { status: 'pending', color: 'bg-gray-500', label: 'Pending' },
-            { status: 'transcribing', color: 'bg-blue-500', label: 'Transcribing' },
-            { status: 'transcribed', color: 'bg-teal-500', label: 'Transcribed' },
-            { status: 'processing', color: 'bg-amber-500', label: 'Processing' },
-            { status: 'done', color: 'bg-green-500', label: 'Done' },
-            { status: 'error', color: 'bg-red-500', label: 'Error' },
-          ].map(({ color, label }) => (
-            <div key={label} className="flex items-center gap-1.5">
-              <span className={`w-3 h-3 rounded-sm ${color}`} />
-              {label}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Side sheet */}
-      {selectedRecordId !== null && (
-        <div className="w-full md:w-[480px] border-l border-border flex flex-col shrink-0">
-          <RecordDetail
-            recordId={selectedRecordId}
-            onClose={() => setSelectedRecordId(null)}
+          <Calendar
+            localizer={localizer}
+            events={events}
+            startAccessor="start"
+            endAccessor="end"
+            tooltipAccessor={(e: CalendarEvent) =>
+              [e.title, e.resource.status, e.resource.tags?.map((t) => t.name).join(', ')].filter(Boolean).join(' · ')
+            }
+            onSelectEvent={(e: CalendarEvent) => navigate(`/recordings/${e.id}`)}
+            eventPropGetter={eventPropGetter}
+            views={['month', 'week', 'day']}
+            view={view}
+            onView={(v: View) => setView(v as CalView)}
+            date={date}
+            onNavigate={setDate}
+            toolbar={false}
+            popup
+            style={{ height: '100%' }}
           />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

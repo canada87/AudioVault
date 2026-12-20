@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import React, { useId, useState } from 'react';
+import { Check } from 'lucide-react';
 import type { ContactInput } from '../api/contacts';
+import { Button } from './ui';
 
 interface ContactFormProps {
   initial?: Partial<ContactInput>;
@@ -12,9 +13,6 @@ interface ContactFormProps {
   onSubmit: (values: ContactInput) => void;
   onCancel: () => void;
 }
-
-const inputClasses =
-  'w-full px-2.5 py-1.5 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring';
 
 export default function ContactForm({
   initial,
@@ -30,6 +28,8 @@ export default function ContactForm({
   const [email, setEmail] = useState(initial?.email ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  // Several forms can be on screen at once (project page), so ids must be unique.
+  const id = useId();
 
   const canSubmit = name.trim().length > 0 && !pending;
 
@@ -45,48 +45,61 @@ export default function ContactForm({
         e.preventDefault();
         submit();
       }}
-      className="space-y-2"
+      className="space-y-3"
     >
-      {hint && <p className="text-xs text-amber-700 dark:text-amber-400">{hint}</p>}
-      <input
-        type="text"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Name *"
-        autoFocus
-        className={inputClasses}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <input type="text" value={role} onChange={(e) => setRole(e.target.value)} placeholder="Role" className={inputClasses} />
-        <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile" className={inputClasses} />
+      {hint && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">{hint}</p>
+      )}
+      <div className="space-y-1">
+        <label htmlFor={`${id}-name`} className="field-label">
+          Name <span className="text-destructive" aria-hidden>*</span>
+        </label>
+        <input
+          id={`${id}-name`}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          autoFocus
+          className="field-input"
+        />
       </div>
-      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className={inputClasses} />
-      <textarea
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        rows={2}
-        placeholder="Notes"
-        className={`${inputClasses} resize-y`}
-      />
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <label htmlFor={`${id}-role`} className="field-label">Role</label>
+          <input id={`${id}-role`} type="text" value={role} onChange={(e) => setRole(e.target.value)} className="field-input" />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor={`${id}-phone`} className="field-label">Mobile</label>
+          <input id={`${id}-phone`} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="field-input" />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`${id}-email`} className="field-label">Email</label>
+        <input id={`${id}-email`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field-input" />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`${id}-notes`} className="field-label">Notes</label>
+        <textarea
+          id={`${id}-notes`}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={3}
+          className="field-input resize-y"
+        />
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className="flex items-center gap-1 px-2.5 py-1 text-xs rounded-md border border-input bg-background hover:bg-accent disabled:opacity-50 transition-colors"
-        >
-          <X className="w-3 h-3" />
+        <Button size="sm" onClick={onCancel} disabled={pending}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-        >
-          {pending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+        </Button>
+        <Button type="submit" size="sm" variant="primary" disabled={!canSubmit} loading={pending} icon={Check}>
           {submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );

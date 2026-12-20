@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioVault — mockup B · Reader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:#e7e5e4;color:#292524}
+svg.ic{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+svg.ic.fill{fill:currentColor;stroke:none}
+svg.ic.s{width:14px;height:14px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+code{font-family:'JetBrains Mono',monospace;font-size:.9em;background:#f0ebe4;padding:0 4px;border-radius:4px}
+
+/* page chrome */
+.top{position:sticky;top:0;z-index:50;background:#1c1917;color:#fafaf9;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.top h1{font-size:14px;font-weight:600;white-space:nowrap}
+.tabs{display:flex;gap:2px;flex-wrap:wrap}
+.tabs button{padding:6px 11px;border-radius:7px;font-size:12.5px;color:#a8a29e}
+.tabs button[aria-selected=true]{background:#fafaf9;color:#1c1917;font-weight:600}
+.wrap{padding:20px 24px 40px;display:none;overflow-x:auto}
+.wrap.on{display:block}
+.brief{width:1280px;margin:0 auto 14px;background:#fff;border-radius:12px;padding:14px 20px;font-size:13.5px;line-height:1.6}
+.brief h2{font-size:15px;margin-bottom:2px}
+.brief ul{margin:4px 0 0 18px}
+.notes{max-width:920px;margin:0 auto;background:#fff;border-radius:12px;padding:24px 28px;font-size:14px;line-height:1.65}
+.notes h2{font-size:17px;margin:20px 0 6px}.notes h2:first-child{margin-top:0}
+.notes ul{margin-left:20px}.notes li{margin:3px 0}
+
+/* ======== theme tokens ======== */
+.frame{--bg:#faf8f5;--surface:#fff;--sunk:#f5f1ec;--line:#ece7e1;--line2:#e2dbd2;--ink:#292524;--ink2:#57534e;--mute:#78716c;--faint:#a8a29e;--brand:#9a3412;--brand-soft:#fdeee3;
+  width:1280px;height:800px;margin:0 auto;border-radius:12px;overflow:hidden;box-shadow:0 20px 50px -20px rgba(0,0,0,.35);
+  display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-size:14px;position:relative}
+.serif{font-family:Newsreader,Georgia,serif}
+.mono{font-family:'JetBrains Mono',monospace}
+
+/* top bar */
+.tb{height:56px;flex-shrink:0;display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid var(--line)}
+.brand{font-family:Newsreader,serif;font-size:20px;font-weight:600;display:flex;gap:8px;align-items:center}
+.logo{width:26px;height:26px;border-radius:7px;background:var(--brand);color:#fff;display:grid;place-items:center}
+.tnav{display:flex;gap:2px}
+.tnav a{padding:6px 12px;border-radius:7px;color:var(--mute);font-weight:500;cursor:pointer}
+.tnav a.act{color:var(--ink);background:#f0ebe4}
+.tright{margin-left:auto;display:flex;gap:10px;align-items:center}
+.quota{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--mute);padding:5px 10px;border-radius:99px;background:var(--sunk)}
+.qd{display:flex;gap:3px}.qd i{width:7px;height:7px;border-radius:50%;background:var(--brand)}.qd i.u{background:#e2dbd2}
+.icbtn{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:var(--mute)}
+.icbtn:hover,.icbtn.act{background:#f0ebe4;color:var(--ink)}
+.btn{display:inline-flex;gap:6px;align-items:center;padding:7px 12px;border-radius:8px;border:1px solid var(--line2);font-size:13px;font-weight:500;background:var(--surface);white-space:nowrap}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.dark{background:var(--ink);border-color:var(--ink);color:#faf8f5}
+.btn.sm{padding:4px 9px;font-size:12px}
+.btn.ghost{border-color:transparent;background:none;color:var(--mute)}
+.toast{position:absolute;top:64px;right:20px;z-index:30;background:var(--ink);color:#faf8f5;border-radius:10px;padding:10px 14px;font-size:13px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px -10px rgba(0,0,0,.4)}
+.toast a{color:#fdba74;font-weight:600;cursor:pointer}
+
+.cols{flex:1;display:flex;min-height:0}
+.pane{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.scroll{flex:1;overflow:auto}
+
+/* sources pane (views + tag folders) */
+.src{width:232px;background:var(--bg)}
+.src .sec{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);padding:16px 16px 6px;display:flex;justify-content:space-between;align-items:center}
+.src .sec button{color:var(--faint)}
+.srow{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 14px;margin:0 6px;border-radius:7px;cursor:pointer;color:var(--ink2);font-size:13.5px}
+.srow:hover{background:var(--sunk)}
+.srow.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line2)}
+.srow .n{margin-left:auto;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.srow.kid{padding-left:38px}
+.srow.kid.on{box-shadow:inset 2px 0 0 var(--c)}
+.srow .chev{width:14px;color:var(--faint)}
+.fdot{width:9px;height:9px;border-radius:3px;background:var(--c);flex-shrink:0}
+.kdot{width:7px;height:7px;border-radius:50%;background:var(--c);opacity:.6;flex-shrink:0}
+.hint{font-size:11.5px;color:var(--faint);padding:10px 16px;line-height:1.5}
+
+/* inbox */
+.inbox{width:390px;background:var(--bg)}
+.qbar{padding:12px 14px 8px}
+.qfield{display:flex;flex-wrap:wrap;gap:5px;align-items:center;background:var(--surface);border:1px solid var(--line2);border-radius:10px;padding:6px 8px;min-height:40px}
+.qfield.focus{border-color:var(--brand);box-shadow:0 0 0 3px #9a341222}
+.qfield input{border:0;outline:0;font:inherit;font-size:13.5px;flex:1;min-width:80px;background:none;color:var(--ink)}
+.tok{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:2px 4px 2px 8px;border-radius:6px;background:color-mix(in srgb,var(--c) 12%,white);color:color-mix(in srgb,var(--c) 85%,black);font-weight:500}
+.tok small{opacity:.65;font-weight:400}
+.tok button{display:grid;place-items:center;width:16px;height:16px;border-radius:4px}
+.andor{display:inline-flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden;font-size:11px;font-weight:600}
+.andor span{padding:2px 7px;color:var(--faint)}.andor span.on{background:var(--ink);color:#fff}
+.qmeta{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute);padding:8px 2px 0}
+.qmeta .sp{margin-left:auto}
+.lnk{color:var(--mute);display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.items{flex:1;overflow:auto}
+.day{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);padding:14px 16px 5px}
+.it{padding:11px 16px 11px 13px;border-left:3px solid transparent;cursor:pointer;display:grid;grid-template-columns:18px 1fr;gap:8px}
+.it:hover{background:var(--sunk)}
+.it.sel{background:var(--surface);border-left-color:var(--brand)}
+.it .cb{width:15px;height:15px;border:1.5px solid #d6cfc6;border-radius:4px;margin-top:2px;opacity:0}
+.it:hover .cb,.items.selmode .cb{opacity:1}
+.it .cb.on{opacity:1;background:var(--brand);border-color:var(--brand)}
+.it .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.it .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .t.raw{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:12.5px;color:var(--ink2)}
+.it .tm{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.it .ex{font-size:13px;color:var(--mute);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
+.it .r3{display:flex;gap:10px;align-items:center;margin-top:6px;font-size:12px;color:var(--faint);flex-wrap:wrap}
+.mt{display:inline-flex;gap:4px;align-items:center;color:color-mix(in srgb,var(--c) 80%,black);font-weight:500;font-size:12px}
+.mt i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.batch{display:flex;gap:8px;align-items:center;padding:8px 14px;background:var(--ink);color:#faf8f5;font-size:12.5px}
+.batch .btn{background:#faf8f5;color:var(--ink);border:0}
+.pager{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+
+/* status */
+.st{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;white-space:nowrap;color:var(--ink2)}
+.st i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.st.pending i{background:#a8a29e}.st.transcribing i{background:#2563eb;animation:pulse 1.2s infinite}
+.st.transcribed i{background:#0d9488}.st.processing i{background:#d97706;animation:pulse 1.2s infinite}
+.st.done i{background:#65a30d}.st.error i{background:#dc2626}.st.error{color:#b91c1c}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.st i{animation:none!important}}
+.prog{width:56px;height:4px;border-radius:4px;background:#dbeafe;overflow:hidden;display:inline-block}.prog b{display:block;height:100%;background:#2563eb}
+
+/* reader */
+.read{flex:1;overflow:auto;background:var(--surface);position:relative}
+.doc{max-width:720px;margin:0 auto;padding:30px 44px 110px}
+.crumbs{font-size:12.5px;color:var(--faint);display:flex;gap:8px;align-items:center}
+.ctl{display:flex;gap:6px;margin-left:auto}
+.doc h2{font-family:Newsreader,serif;font-size:34px;font-weight:500;line-height:1.15;margin:10px 0 4px;letter-spacing:-.01em;display:flex;gap:10px;align-items:baseline}
+.doc h2 .ed{color:#d6cfc6}
+.fname{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--faint);margin-bottom:12px}
+.props{display:grid;grid-template-columns:92px 1fr;gap:8px 12px;align-items:center;font-size:13px;padding:12px 0 16px;border-bottom:1px solid var(--line)}
+.props .k{color:var(--faint);font-size:12.5px;display:flex;gap:6px;align-items:center}
+.props .v{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;padding:3px 4px 3px 9px;border-radius:99px;background:color-mix(in srgb,var(--c) 10%,white);color:color-mix(in srgb,var(--c) 85%,black);border:1px solid color-mix(in srgb,var(--c) 22%,white)}
+.pill small{opacity:.6}
+.pill button{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;opacity:.5}
+.pill.root{font-weight:600}
+.addp{font-size:12.5px;color:var(--mute);border:1px dashed #d6cfc6;border-radius:99px;padding:3px 10px;display:inline-flex;gap:4px;align-items:center}
+.addp.on{border-style:solid;border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+.person{display:inline-flex;gap:6px;align-items:center;font-size:13px;padding:2px 10px 2px 2px;border-radius:99px;background:var(--sunk)}
+.av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fde7d3;color:var(--brand);font-size:10px;font-weight:700}
+.dtabs{display:flex;gap:22px;margin:18px 0 4px;font-size:13.5px;border-bottom:1px solid var(--line)}
+.dtabs button{padding:0 0 10px;color:var(--faint);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;gap:6px;align-items:center}
+.dtabs button.on{color:var(--ink);border-bottom-color:var(--brand)}
+.prose{font-family:Newsreader,serif;font-size:18.5px;line-height:1.7}
+.prose h4{font-family:Inter,sans-serif;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);margin:22px 0 6px}
+.prose ul{margin-left:22px}.prose li{margin:4px 0}
+.prose p{margin:8px 0}
+
+/* popovers */
+.pop{position:absolute;z-index:20;background:var(--surface);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 40px -14px rgba(41,37,36,.35)}
+.pop .ph{padding:10px;border-bottom:1px solid var(--line)}
+.pop .pin{display:flex;align-items:center;gap:8px;border:1px solid var(--brand);border-radius:8px;padding:6px 9px;box-shadow:0 0 0 3px #9a341222;font-size:13.5px}
+.pop .grp{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);padding:10px 12px 4px;display:flex;gap:6px;align-items:center}
+.opt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:13.5px;cursor:pointer}
+.opt:hover,.opt.hl{background:var(--sunk)}
+.opt .n{margin-left:auto;font-size:12px;color:var(--faint)}
+.opt mark{background:#fde68a;border-radius:2px;color:inherit}
+.opt .ck{width:15px;height:15px;border:1.5px solid #d6cfc6;border-radius:4px;display:grid;place-items:center}
+.opt .ck.on{background:var(--c,var(--brand));border-color:var(--c,var(--brand));color:#fff}
+.opt.kid{padding-left:30px}
+.pf{padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);display:flex;gap:12px}
+kbd{font-family:'JetBrains Mono',monospace;font-size:10.5px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:0 4px;color:var(--mute);background:var(--surface)}
+
+/* dock */
+.dock{position:absolute;left:0;right:0;bottom:0;height:64px;background:var(--ink);color:#faf8f5;display:flex;align-items:center;gap:14px;padding:0 20px;z-index:10}
+.dock .play{width:38px;height:38px;border-radius:50%;background:#faf8f5;color:var(--ink);display:grid;place-items:center}
+.dock .skip{color:#a8a29e;font-size:11px;display:flex;flex-direction:column;align-items:center}
+.wave{flex:1;height:32px;display:flex;align-items:center;gap:2px}
+.wave i{flex:1;background:#57534e;border-radius:2px}.wave i.p{background:#fdba74}
+.dock .nm{width:230px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dock .nm small{display:block;color:#a8a29e;font-size:12px}
+.dock .time{font-size:12px;color:#d6d3d1;font-variant-numeric:tabular-nums}
+.dock .spd{font-size:12px;border:1px solid #57534e;border-radius:6px;padding:2px 7px;color:#d6d3d1}
+
+/* generic page */
+.page{flex:1;overflow:auto}
+.ph1{display:flex;align-items:flex-end;gap:14px;padding:26px 32px 16px}
+.ph1 h1{font-family:Newsreader,serif;font-size:32px;font-weight:500;letter-spacing:-.01em}
+.ph1 p{font-size:13.5px;color:var(--mute);margin-top:2px}
+.ph1 .ctl{margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.field{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.field label{font-weight:600;font-size:12.5px}
+.field .in{border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13.5px;display:flex;gap:8px;align-items:center}
+.field .help{font-size:12px;color:var(--faint)}
+.seg{display:inline-flex;background:var(--sunk);border-radius:8px;padding:3px;gap:2px}
+.seg span{padding:4px 10px;border-radius:6px;font-size:12.5px;color:var(--mute);font-weight:500}
+.seg span.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line);margin:0 32px}
+.cal .h{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);padding:8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg)}
+.cal .d{height:104px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;background:var(--surface);overflow:hidden}
+.cal .d.out{background:var(--bg);color:var(--faint)}
+.cal .d .num{font-size:12px;font-weight:600;margin-bottom:4px}
+.cal .d.today .num{background:var(--brand);color:#fff;border-radius:99px;display:inline-block;padding:0 7px}
+.ev{font-size:11.5px;padding:2px 6px;border-radius:5px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:color-mix(in srgb,var(--c) 11%,white);color:color-mix(in srgb,var(--c) 85%,black);border-left:2.5px solid var(--c)}
+.more{font-size:11px;color:var(--mute);padding-left:4px}
+
+/* projects */
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.pc{padding:16px;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.pc:hover{border-color:var(--line2);box-shadow:0 6px 18px -10px rgba(0,0,0,.2)}
+.pc h3{font-family:Newsreader,serif;font-size:21px;font-weight:500}
+.pc .ex{font-size:13px;color:var(--mute);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pc .ft{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--faint);margin-top:auto;padding-top:6px;border-top:1px solid var(--line)}
+.badge{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}
+.rule{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12px;color:var(--faint)}
+.banner{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--brand-soft);color:#7c2d12;font-size:13.5px;margin:14px 0}
+
+/* tags manager */
+.tm-left{width:300px;background:var(--bg)}
+.frow{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:0 8px;border-radius:9px;cursor:pointer}
+.frow:hover{background:var(--sunk)}
+.frow.on{background:var(--surface);box-shadow:0 0 0 1px var(--line2)}
+.frow.drop{box-shadow:0 0 0 2px var(--brand);background:var(--brand-soft)}
+.frow .nm{font-weight:600;font-size:14px}
+.frow small{display:block;font-size:12px;color:var(--faint);font-weight:400}
+.frow .n{margin-left:auto;font-size:12px;color:var(--faint)}
+.trow{display:grid;grid-template-columns:18px 1fr 90px 110px;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.trow:hover{background:var(--bg)}
+.trow .acts{display:flex;gap:2px;justify-content:flex-end;opacity:.0}
+.trow:hover .acts,.trow.hov .acts{opacity:1}
+.grip{color:#d6cfc6;cursor:grab}
+.ghostdrag{position:absolute;z-index:20;background:var(--surface);border:1px solid var(--brand);border-radius:8px;padding:6px 12px;font-size:13px;box-shadow:0 12px 30px -10px rgba(0,0,0,.35);transform:rotate(-2deg);display:flex;gap:8px;align-items:center}
+
+/* contacts */
+.ctable{width:100%;border-collapse:collapse;font-size:13.5px}
+.ctable th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);padding:8px 12px;border-bottom:1px solid var(--line)}
+.ctable td{padding:10px 12px;border-bottom:1px solid var(--line)}
+.ctable tr.sel td{background:var(--brand-soft)}
+.chipp{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--sunk);color:var(--ink2);margin-right:4px}
+
+/* logs */
+.logbox{background:#1c1917;color:#e7e5e4;font-family:'JetBrains Mono',monospace;font-size:12px;border-radius:12px;margin:0 32px;overflow:hidden}
+.logbox .lh{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid #292524;font-family:Inter,sans-serif;font-size:12.5px;color:#a8a29e}
+.ll{display:grid;grid-template-columns:70px 52px 1fr;gap:12px;padding:5px 14px;border-bottom:1px solid #24201e}
+.ll .tm{color:#78716c}.ll.warn{background:#422006}.ll.err{background:#450a0a}
+.lv{font-weight:600}.lv.info{color:#7dd3fc}.lv.warn{color:#fcd34d}.lv.err{color:#fca5a5}.lv.dbg{color:#a8a29e}
+.ll .x{grid-column:3;color:#a8a29e;padding:4px 0 2px;white-space:pre}
+
+/* settings */
+.snav{width:220px;padding:20px 12px}
+.snav a{display:flex;gap:8px;align-items:center;padding:8px 12px;border-radius:8px;color:var(--ink2);font-size:13.5px;cursor:pointer}
+.snav a.on{background:var(--surface);box-shadow:0 0 0 1px var(--line2);color:var(--ink);font-weight:600}
+.kpi{padding:14px 16px}.kpi .n{font-family:Newsreader,serif;font-size:30px}.kpi .l{font-size:12px;color:var(--mute)}
+.chart{display:flex;align-items:flex-end;gap:5px;height:110px;padding:8px 0;border-bottom:1px solid var(--line)}
+.chart i{flex:1;background:#fed7aa;border-radius:3px 3px 0 0}.chart i.full{background:var(--brand)}
+.savebar{position:absolute;bottom:0;left:0;right:0;background:var(--ink);color:#faf8f5;padding:10px 24px;display:flex;gap:10px;align-items:center;font-size:13px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>AudioVault · B · Reader</h1>
+  <div class="tabs" role="tablist" id="tabs"></div>
+</div>
+<div id="screens"></div>
+
+<script>
+/* ---------- icons ---------- */
+const P={
+ audio:'<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
+ calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+ folder:'<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+ tag:'<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1"/>',
+ users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+ term:'<path d="m4 17 6-6-6-6M12 19h8"/>',
+ sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+ search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+ scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 8v8M8 12h8"/>',
+ down:'<path d="m6 9 6 6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>',
+ sparkles:'<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/><path d="M19 17v4M17 19h4"/>',
+ download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+ upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+ more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+ pencil:'<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+ file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/>',
+ info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+ mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
+ trash:'<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>', check:'<path d="M20 6 9 17l-5-5"/>',
+ inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+ clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', alert:'<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',
+ refresh:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
+ grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+ move:'<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>',
+ back:'<path d="m12 19-7-7 7-7M19 12H5"/>', arrowr:'<path d="M5 12h14M12 5l7 7-7 7"/>',
+ sort:'<path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16"/>', vol:'<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7"/>',
+ folderopen:'<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+ play:'F<path d="M7 4l13 8-13 8z"/>', pause:'F<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+};
+const I=(n,c='')=>{let p=P[n]||'';const f=p[0]==='F';if(f)p=p.slice(1);return `<svg class="ic${f?' fill':''} ${c}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`};
+
+/* ---------- data ---------- */
+const F={ // tag folders = parent tags
+ Clienti:{c:'#c2410c',own:3,kids:{Acme:9,Borealis:14,Nimbus:6}},
+ Team:{c:'#1d4ed8',own:0,kids:{Platform:31,Data:12}},
+ Tipo:{c:'#15803d',own:0,kids:{'1:1':22,Demo:8,Retro:10,Weekly:40}},
+ Fornitori:{c:'#7c3aed',own:1,kids:{Hosting:3,Licenze:2}},
+};
+const LOOSE={budget:4,sales:7,personale:2};
+const LC='#78716c';
+const fam=n=>{for(const f in F){if(f===n)return {f,c:F[f].c,root:1};if(n in F[f].kids)return {f,c:F[f].c}}return {f:null,c:LC}};
+const mt=n=>{const x=fam(n);return `<span class="mt" style="--c:${x.c}" title="${x.f&&!x.root?x.f+' › ':''}${n}"><i></i>${n}</span>`};
+const pill=(n,rm=1)=>{const x=fam(n);return `<span class="pill${x.root?' root':''}" style="--c:${x.c}">${x.f&&!x.root?`<small>${x.f} ›</small>`:''}${n}${rm?`<button aria-label="Remove ${n}">${I('x','s')}</button>`:''}</span>`};
+const tok=(n,sub)=>{const x=fam(n);return `<span class="tok" style="--c:${x.c}">${sub?`<small>${sub}</small>`:''}${n}<button aria-label="Remove filter">${I('x','s')}</button></span>`};
+
+const S={pending:'Pending',transcribing:'Transcribing',transcribed:'Transcribed',processing:'Summarizing',done:'Done',error:'Error'};
+const st=(s,pct)=>`<span class="st ${s}"><i></i>${S[s]}${pct?` <span class="prog"><b style="width:${pct}%"></b></span> ${pct}%`:''}</span>`;
+const days=[
+ ['Today · Mon 21 Dec',[
+  {t:'Sync settimanale team Platform',h:'10:02',d:'47 min',s:'processing',tags:['Platform','Weekly'],p:3,x:'Summary in progress…'},
+  {t:'Call con Acme – rinnovo contratto',h:'08:30',d:'32 min',s:'transcribing',pct:62,tags:['Acme','sales'],p:1,x:'Transcribing · chunk 5 of 8'}]],
+ ['Fri 18 Dec',[
+  {t:'1:1 con Luca',h:'16:00',d:'29 min',s:'done',tags:['1:1'],p:1,x:'Luca vuole passare al progetto ingestion da gennaio; concordato un passaggio di consegne in due sprint e un affiancamento sull\'on-call.'},
+  {t:'Demo cliente Borealis',h:'11:15',d:'58 min',s:'done',tags:['Borealis','Demo'],p:3,x:'Cruscotto molto apprezzato. Richiesti export CSV e SSO (Azure AD) entro fine Q1; dubbi sui tempi di caricamento oltre 50 siti.',sel:1},
+  {t:'2026-12-18 09-00-03',raw:1,h:'09:00',d:'13 min',s:'pending',tags:[],p:0,x:'Waiting for the nightly transcription at 04:00.'}]],
+ ['Wed 16 Dec',[
+  {t:'Retro sprint 42',h:'15:00',d:'41 min',s:'done',tags:['Platform','Retro'],p:4,x:'Troppe interruzioni dal supporto: si prova una rotazione settimanale. Le review dei PR restano il collo di bottiglia.'},
+  {t:'Call fornitore hosting',h:'11:30',d:'20 min',s:'error',tags:['Hosting'],p:0,x:'Transcription failed: STT server unreachable. Open it to retry.'},
+  {t:'Allineamento budget 2027',h:'09:15',d:'36 min',s:'transcribed',tags:['budget'],p:1,x:'Transcribed — waiting for the summarizer (next run in 12 min).'}]]
+];
+
+/* ---------- shell ---------- */
+const NAV=['Recordings','Calendar','Projects','Tags','Contacts'];
+const shell=(act,body,{dock=false,toast=''}={})=>`
+<div class="frame">
+ <header class="tb">
+  <span class="brand"><span class="logo">${I('audio')}</span>AudioVault</span>
+  <nav class="tnav">${NAV.map(n=>`<a class="${n===act?'act':''}">${n}</a>`).join('')}</nav>
+  <div class="tright">
+   <span class="quota" title="LLM summaries left today">${I('sparkles','s')}<span class="qd"><i></i><i></i><i></i><i class="u"></i><i class="u"></i></span>3 of 5 left</span>
+   <button class="btn dark">${I('scan')}Scan for new</button>
+   <button class="icbtn${act==='Logs'?' act':''}" aria-label="Logs" title="Logs">${I('term')}</button>
+   <button class="icbtn${act==='Settings'?' act':''}" aria-label="Settings" title="Settings">${I('sliders')}</button>
+  </div>
+ </header>
+ ${toast}
+ <div class="cols">${body}</div>
+ ${dock?`<div class="dock">
+   <button class="skip" aria-label="Back 15 seconds">${I('refresh','s')}15</button>
+   <button class="play" aria-label="Pause">${I('pause')}</button>
+   <div class="nm">Demo cliente Borealis<small>Fri 18 Dec · 11:15</small></div>
+   <span class="time">20:14</span><div class="wave" data-w="130" data-p=".35"></div><span class="time">58:02</span>
+   <span class="spd">1×</span>${I('vol')}
+ </div>`:''}
+</div>`;
+
+/* sources pane */
+const srcPane=(sel={})=>`
+<aside class="pane src"><div class="scroll">
+ <div class="sec">Views</div>
+ <div class="srow ${sel.view==='all'?'on':''}">${I('inbox','s')}All recordings<span class="n">248</span></div>
+ <div class="srow ${sel.view==='todo'?'on':''}">${I('sparkles','s')}To summarize<span class="n">4</span></div>
+ <div class="srow">${I('clock','s')}In progress<span class="n">9</span></div>
+ <div class="srow" style="color:#b91c1c">${I('alert','s')}Errors<span class="n">2</span></div>
+ <div class="sec">Tags <button aria-label="Manage tags" title="Manage tags">${I('sliders','s')}</button></div>
+ ${Object.entries(F).map(([f,v])=>{const open=sel.open?.includes(f);return `
+  <div class="srow ${sel.folder===f?'on':''}" style="--c:${v.c}"><span class="chev">${I(open?'down':'right','s')}</span><span class="fdot"></span>${f}<span class="n">${v.own+Object.values(v.kids).reduce((a,b)=>a+b,0)}</span></div>
+  ${open?Object.entries(v.kids).map(([k,n])=>`<div class="srow kid ${sel.tag===k?'on':''}" style="--c:${v.c}"><span class="kdot"></span>${k}<span class="n">${n}</span></div>`).join(''):''}`}).join('')}
+ <div class="srow"><span class="chev">${I('right','s')}</span><span class="fdot" style="--c:${LC}"></span>Other tags<span class="n">13</span></div>
+ <div class="hint">Click a folder to see everything inside it. <kbd>Ctrl</kbd>+click to add it to the current filter.</div>
+</div></aside>`;
+
+/* inbox */
+const inbox=({tokens='',focus=false,input='',count='248 recordings',selmode=false,checked=[]}={})=>`
+<section class="pane inbox">
+ <div class="qbar">
+  <div class="qfield${focus?' focus':''}">${I('search','s')}${tokens}<input value="${input}" placeholder="${tokens?'':'Search titles, or type # for tags'}" aria-label="Search recordings"></div>
+  <div class="qmeta"><span>${count}</span><span class="sp lnk">${I('calendar','s')}Any date</span><span class="lnk">${I('sort','s')}Newest</span><span class="lnk">${I('check','s')}Select</span></div>
+ </div>
+ ${checked.length?`<div class="batch"><b>${checked.length} selected</b><button class="btn sm">${I('mic','s')}Transcribe</button><span style="margin-left:auto;text-decoration:underline;cursor:pointer">Clear</span></div>`:''}
+ <div class="items${selmode?' selmode':''}">
+ ${days.map(([d,its])=>`<div class="day">${d}</div>`+its.map(r=>`
+  <div class="it${r.sel?' sel':''}"><span class="cb${checked.includes(r.t)?' on':''}"></span><div style="min-width:0">
+   <div class="r1"><span class="t${r.raw?' raw':''}">${r.t}</span><span class="tm">${r.h} · ${r.d}</span></div>
+   <div class="ex">${r.x}</div>
+   <div class="r3">${r.s!=='done'?st(r.s,r.pct):''}${r.tags.map(mt).join('')}${r.p?`<span style="margin-left:auto">${I('users','s')} ${r.p}</span>`:''}</div>
+  </div></div>`).join('')).join('')}
+ </div>
+ <div class="pager"><span>1–20 of 248</span><span><button class="btn sm ghost">Prev</button><button class="btn sm">Next</button></span></div>
+</section>`;
+
+const SUM=`<h4>Key points</h4><ul><li>The dashboard landed well, especially the per-site view.</li><li>They asked for <b>CSV export</b> and <b>SSO (Azure AD)</b> by end of Q1.</li><li>Concern about load times with more than 50 sites.</li></ul>
+<h4>Action items</h4><ul><li>Marco — SSO estimate by Friday</li><li>Giulia — load test with the customer's dataset</li></ul>
+<h4>Decisions</h4><ul><li>Pilot extended to 3 locations from February.</li></ul>`;
+
+const reader=({tagPop=false,menu=false,rename=false}={})=>`
+<section class="read"><div class="doc">
+ <div class="crumbs">Fri 18 Dec 2026 · 11:15 · 58 min ${st('done')}
+  <span class="ctl"><button class="btn sm">${I('sparkles','s')}Summarize again <span style="color:var(--faint)">· 3 left</span></button><button class="btn sm${menu?' pri':''}" aria-label="More actions">${I('more','s')}</button></span></div>
+ ${rename?`<div style="margin:12px 0 4px"><div class="field"><label>Title</label><div class="in" style="border-color:var(--brand);box-shadow:0 0 0 3px #9a341222"><span class="mono" style="color:var(--faint);font-size:12.5px">2026-12-18 11-15-02</span><b style="font-weight:500">Demo cliente Borealis</b><span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost">Cancel</button><button class="btn sm pri">Save</button></span></div><span class="help">The date part stays: it is how AudioVault knows when the meeting happened.</span></div></div>`
+ :`<h2>Demo cliente Borealis <button class="ed" aria-label="Rename">${I('pencil')}</button></h2><div class="fname">2026-12-18 11-15-02 Demo cliente Borealis.mkv</div>`}
+ <div class="props">
+  <span class="k">${I('tag','s')}Tags</span><span class="v" style="position:relative">${pill('Borealis')}${pill('Demo')}<span class="addp${tagPop?' on':''}">${I('plus','s')}Tag</span>${tagPop?tagPicker():''}</span>
+  <span class="k">${I('users','s')}People</span><span class="v"><span class="person"><span class="av">MR</span>Marco Rossi</span><span class="person"><span class="av">GS</span>Giulia Serra</span><span class="person"><span class="av">AK</span>Anna Kraus</span><span class="addp">${I('plus','s')}Person</span></span>
+ </div>
+ <div class="dtabs"><button class="on">${I('sparkles','s')}Summary</button><button>${I('file','s')}Transcript</button><button>${I('info','s')}Info</button></div>
+ <div class="prose">${SUM}</div>
+</div>
+${menu?`<div class="pop" style="top:58px;right:calc(50% - 360px);width:250px;padding:6px 0">
+  <div class="opt">${I('mic','s')}Transcribe again</div>
+  <div class="opt">${I('sparkles','s')}Summarize again<span class="n">3 left</span></div>
+  <div class="opt">${I('download','s')}Export Markdown</div>
+  <div class="opt">${I('pencil','s')}Rename</div>
+  <div style="border-top:1px solid var(--line);margin:6px 0"></div>
+  <div class="opt" style="color:#b91c1c">${I('vol','s')}Delete audio file…</div>
+  <div class="opt" style="color:#b91c1c">${I('trash','s')}Delete recording…</div></div>`:''}
+</section>`;
+
+const tagPicker=()=>`<div class="pop" style="top:34px;left:0;width:330px">
+ <div class="ph"><div class="pin">${I('search','s')}<span>bo</span><span style="border-left:1.5px solid var(--ink);height:16px"></span></div></div>
+ <div style="max-height:300px;overflow:auto">
+  <div class="grp"><span class="fdot" style="--c:#c2410c"></span>Clienti</div>
+  <div class="opt kid hl" style="--c:#c2410c"><span class="ck on">${I('check','s')}</span><span><mark>Bo</mark>realis</span><span class="n">14</span></div>
+  <div class="grp"><span class="fdot" style="--c:#15803d"></span>Tipo</div>
+  <div class="opt kid" style="--c:#15803d"><span class="ck on">${I('check','s')}</span>Demo<span class="n">8</span></div>
+  <div class="grp">Other tags</div>
+  <div class="opt kid"><span class="ck"></span><mark>bo</mark>ard<span class="n">2</span></div>
+  <div style="border-top:1px solid var(--line);margin-top:6px"></div>
+  <div class="opt" style="color:var(--brand);font-weight:500">${I('plus','s')}Create “bo” in <span class="btn sm" style="margin-left:4px">${I('folder','s')}Clienti ${I('down','s')}</span></div>
+ </div>
+ <div class="pf"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> toggle</span><span><kbd>Esc</kbd> close</span></div>
+</div>`;
+
+const searchPop=()=>`<div class="pop" style="top:108px;left:246px;width:370px">
+ <div class="grp">${I('tag','s')}Tags</div>
+ <div class="opt hl" style="--c:#c2410c"><span class="kdot" style="opacity:1"></span><span><small style="color:var(--faint)">Clienti ›</small> <mark>Bor</mark>ealis</span><span class="n">14</span></div>
+ <div class="opt"><span class="fdot" style="--c:#7c3aed"></span><span><mark>Bor</mark>se di studio</span><small style="color:var(--faint);margin-left:6px">folder · 2 tags</small><span class="n">5</span></div>
+ <div class="grp">${I('search','s')}Search</div>
+ <div class="opt">Titles containing “bor”</div>
+ <div class="opt">Transcripts and summaries containing “bor” <span class="n">full text</span></div>
+ <div class="pf"><span><kbd>Enter</kbd> add as filter</span><span><kbd>⌫</kbd> remove last</span></div>
+</div>`;
+
+/* ---------- screens ---------- */
+const screens=[];
+const add=(id,label,brief,html)=>screens.push({id,label,brief,html});
+
+add('rec','Recordings',`<h2>Recordings — posta in arrivo delle riunioni</h2><ul>
+<li><b>Colonna sinistra</b>: in alto le viste per stato (usa il filtro stato già esistente, che accetta più stati insieme). Sotto, i <b>tag a cartelle</b>: ogni cartella è un tag padre, si apre e mostra i figli. Clic su una cartella = tutto ciò che c'è dentro; clic su un figlio = solo quello.</li>
+<li><b>Scan for new</b> sta sempre nella barra in alto, su ogni pagina; il risultato appare in un avviso con il link alle nuove registrazioni.</li>
+<li>Ogni riunione mostra le prime righe del riassunto, i tag con il colore della propria cartella e quante persone c'erano.</li>
+<li>Le registrazioni senza titolo mostrano il nome del file in mono, così si vede subito cosa va rinominato.</li></ul>`,
+ shell('Recordings',srcPane({view:'',folder:'',tag:'Borealis',open:['Clienti']})+inbox({tokens:tok('Borealis','Clienti ›'),count:'14 recordings'})+reader(),{dock:true,
+ toast:`<div class="toast">${I('check','s')}2 new recordings found · 31 files scanned <a>Show</a> <button aria-label="Close">${I('x','s')}</button></div>`}));
+
+add('search','Search by tag',`<h2>Cercare per tag, direttamente nella barra di ricerca</h2><ul>
+<li>Si scrive nella ricerca: i tag compaiono per primi, con la cartella davanti (<i>Clienti › Borealis</i>), le cartelle stesse e il numero di registrazioni.</li>
+<li>Invio trasforma il tag in un <b>gettone</b> nella barra; se ce ne sono due o più compare l'interruttore <b>Any / All</b> (OR / AND di oggi). <kbd>⌫</kbd> toglie l'ultimo.</li>
+<li>Le stesse due ricerche di testo di sempre restano: nei titoli, e (opzione) nel testo di trascrizioni e riassunti, che il backend già supporta.</li>
+<li>Qui anche la <b>selezione multipla</b>: la casella appare passando sopra o con “Select”; la barra scura offre Transcribe come oggi.</li></ul>`,
+ shell('Recordings',srcPane({view:'all',open:['Clienti','Tipo']})+inbox({tokens:tok('Demo','Tipo ›')+'<span class="andor"><span class="on">Any</span><span>All</span></span>',input:'bor',focus:true,count:'8 recordings',selmode:true,checked:['2026-12-18 09-00-03','Allineamento budget 2027']})+reader()+searchPop(),{dock:true}));
+
+add('tagpick','Tags & rename',`<h2>Mettere i tag a una registrazione, e rinominarla</h2><ul>
+<li><b>+ Tag</b> apre un selettore con ricerca: i risultati sono raggruppati per cartella, con caselle. Si possono attivare e disattivare più tag senza che il menu si chiuda.</li>
+<li>Se il tag non esiste: <b>Create “…” in [cartella]</b>. Si sceglie subito la cartella giusta invece di creare un tag sciolto da sistemare dopo (l'API lo permette già).</li>
+<li>Tutto da tastiera: frecce, Invio, Esc.</li>
+<li><b>Rinomina</b> direttamente sul titolo: la parte con data e ora è bloccata (è da lì che arriva la data), si modifica solo il resto, come il “suffix” di oggi.</li>
+<li>Sulla pagina i tag mostrano la cartella in piccolo (<i>Clienti ›</i>). Un clic sul tag apre la lista filtrata per quel tag, come oggi.</li></ul>`,
+ shell('Recordings',srcPane({view:'',tag:'Borealis',open:['Clienti']})+inbox({tokens:tok('Borealis','Clienti ›'),count:'14 recordings'})+reader({tagPop:true,rename:true}),{dock:true}));
+
+add('actions','Actions',`<h2>Azioni sulla registrazione</h2><ul>
+<li>Una sola azione visibile, quella utile in quel momento: <i>Transcribe</i> se manca la trascrizione, <i>Summarize</i> se manca il riassunto (con le chiamate rimaste), altrimenti <i>Summarize again</i>.</li>
+<li>Tutto il resto nel menu <b>⋯</b>; le eliminazioni stanno in fondo, separate e in rosso, sempre con conferma.</li></ul>`,
+ shell('Recordings',srcPane({view:'all'})+inbox({count:'248 recordings'})+reader({menu:true}),{dock:true}));
+
+/* calendar */
+const evs={1:[['Weekly Platform','Weekly']],3:[['1:1 con Luca','1:1'],['Call Acme','Acme']],7:[['Weekly Platform','Weekly'],['Demo Nimbus','Nimbus']],9:[['Retro 41','Retro']],10:[['Licenze Q1','Licenze']],14:[['Weekly Platform','Weekly'],['Data review','Data']],16:[['Retro sprint 42','Retro'],['Call hosting','Hosting'],['Budget 2027','budget']],18:[['1:1 con Luca','1:1'],['Demo Borealis','Borealis'],['2026-12-18 09-00','']],21:[['Weekly Platform','Weekly'],['Call Acme','Acme']]};
+let cal='';['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(d=>cal+=`<div class="h">${d}</div>`);
+for(let i=0;i<35;i++){const day=i;const out=day<1||day>31;const e=out?[]:evs[day]||[]; // 1 Dec 2026 is a Tuesday
+ cal+=`<div class="d${out?' out':''}${day===21?' today':''}"><div class="num">${day<1?30:out?day-31:day}</div>${e.slice(0,3).map(([t,g])=>`<div class="ev" style="--c:${g?fam(g).c:LC}">${t}</div>`).join('')}</div>`}
+add('cal','Calendar',`<h2>Calendar</h2><ul><li>Stessa vista mensile di oggi, ma ogni riunione prende il colore della cartella del suo primo tag: si vede a colpo d'occhio la settimana “clienti” rispetto a quella “team”.</li><li>Un clic apre la registrazione nel lettore (stesso pannello di Recordings).</li></ul>`,
+ shell('Calendar',`<div class="page"><div class="ph1"><div><h1>December 2026</h1><p>31 recordings this month</p></div><span class="ctl"><button class="btn sm">${I('back','s')}</button><button class="btn sm">Today</button><button class="btn sm">${I('arrowr','s')}</button><span class="seg" style="margin-left:8px"><span class="on">Month</span><span>Week</span></span></span></div><div class="cal">${cal}</div></div>`));
+
+/* projects */
+const proj=(t,rule,ex,pend,when,fold)=>`<div class="card pc"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;color:var(--faint);display:flex;gap:5px;align-items:center">${I('folder','s')}${fold}</span>${pend?`<span class="badge">${pend} new meetings</span>`:''}</div><h3>${t}</h3><div class="rule">${rule}</div><div class="ex">${ex}</div><div class="ft">${I('refresh','s')}Updated ${when}</div></div>`;
+add('proj','Projects',`<h2>Projects</h2><ul><li>Le cartelle dei progetti a sinistra (sono diverse dalle cartelle dei tag, e lo dico chiaro nella pagina).</li><li>Ogni progetto è una scheda con la sua regola sui tag, l'inizio del report e un segnale se ci sono <b>riunioni nuove non ancora nel report</b>.</li><li>Spostare un progetto in un'altra cartella: dal menu della scheda o trascinandolo sulla cartella.</li></ul>`,
+ shell('Projects',`<aside class="pane src" style="width:220px"><div class="sec">Project folders <button aria-label="New folder">${I('plus','s')}</button></div>
+ <div class="srow on">${I('inbox','s')}All projects<span class="n">12</span></div><div class="srow">${I('folder','s')}Clienti<span class="n">5</span></div><div class="srow">${I('folder','s')}Interni<span class="n">4</span></div><div class="srow">${I('folder','s')}Archivio<span class="n">2</span></div><div class="srow" style="color:var(--faint)">${I('folder','s')}No folder<span class="n">1</span></div></aside>
+ <div class="page"><div class="ph1"><div><h1>Projects</h1><p>Recordings grouped by tag, with a report the LLM keeps up to date.</p></div><span class="ctl"><button class="btn pri">${I('plus','s')}New project</button></span></div>
+ <div style="padding:0 32px 32px"><div class="pgrid">
+ ${proj('Borealis — pilota',tok('Borealis','Clienti ›').replace(/<button.*?<\/button>/,''),'Pilota del cruscotto su 3 sedi. Aperti: export CSV, SSO Azure AD, prestazioni oltre 50 siti. Prossima verifica a metà gennaio.',2,'3 days ago','Clienti')}
+ ${proj('Acme — rinnovo 2027',tok('Acme','Clienti ›').replace(/<button.*?<\/button>/,'')+'or'+tok('sales').replace(/<button.*?<\/button>/,''),'Rinnovo triennale in discussione: Acme chiede sconto volume e SLA al 99,9%. Bozza contratto attesa per fine mese.',1,'1 week ago','Clienti')}
+ ${proj('Team Platform',tok('Platform','Team ›').replace(/<button.*?<\/button>/,''),'Rotazione del supporto avviata, review dei PR ancora lente. Migrazione ingestion pianificata per febbraio.',0,'today','Interni')}
+ ${proj('Fornitori infrastruttura',tok('Fornitori').replace(/<button.*?<\/button>/,'')+'<small>whole folder</small>','Hosting: incidente del 16/12 ancora senza RCA. Licenze: rinnovo Q1 approvato.',1,'2 weeks ago','Interni')}
+ ${proj('Nimbus',tok('Nimbus','Clienti ›').replace(/<button.*?<\/button>/,''),'No report yet.',6,'never','Clienti')}
+ </div></div></div>`));
+
+/* project detail */
+add('projd','Project detail',`<h2>Dettaglio progetto</h2><ul>
+<li>Stessa pagina di lettura delle registrazioni: il <b>report</b> è il testo principale; schede per <i>Meetings</i> inclusi e <i>Documents</i>.</li>
+<li>La regola sui tag è una frase leggibile (“Recordings tagged Borealis or Demo”); <b>Edit rule</b> apre il costruttore di oggi con gli stessi gettoni e lo stesso selettore a cartelle.</li>
+<li>La fascia arancione dice cosa manca nel report: <b>Update</b> e <b>Rebuild from selection</b>.</li>
+<li>A destra persone e note del progetto, come oggi (le note non finiscono mai nel report, e lo scrivo).</li></ul>`,
+ shell('Projects',`<section class="read" style="background:var(--surface)"><div style="display:flex;max-width:1180px;margin:0 auto;gap:36px;padding:26px 36px 40px">
+ <div style="flex:1;min-width:0">
+  <div class="crumbs"><span class="lnk">${I('back','s')}Projects</span> / <span class="lnk">${I('folder','s')}Clienti ${I('down','s')}</span><span class="ctl"><button class="btn sm" aria-label="More">${I('more','s')}</button></span></div>
+  <h2 class="serif" style="font-size:34px;font-weight:500;margin:10px 0 6px">Borealis — pilota</h2>
+  <div class="rule" style="font-size:13px">Recordings tagged ${tok('Borealis','Clienti ›').replace(/<button.*?<\/button>/,'')} or ${tok('Demo','Tipo ›').replace(/<button.*?<\/button>/,'')} <span class="lnk" style="margin-left:6px">${I('pencil','s')}Edit rule</span></div>
+  <div style="font-size:12.5px;color:var(--faint);margin-top:6px">Covers 2 Oct – 18 Dec 2026 · last generated 18 Dec</div>
+  <div class="banner">${I('info')}<span><b>2 new meetings</b> are not in the report yet.</span><span class="ctl"><button class="btn sm pri">${I('refresh','s')}Update report</button><button class="btn sm">Rebuild from selection…</button></span></div>
+  <div class="dtabs" style="margin-top:6px"><button class="on">Report</button><button>Meetings · 11</button><button>Documents · 3</button><span style="margin-left:auto" class="lnk">${I('pencil','s')}Edit report</span></div>
+  <div class="prose" style="font-size:17.5px"><h4>Situazione</h4><p>Il pilota del cruscotto è attivo su una sede da ottobre; la demo del 18/12 ha portato all'estensione a tre sedi da febbraio.</p><h4>Aperti</h4><ul><li>Export CSV e SSO con Azure AD entro fine Q1.</li><li>Prestazioni oltre 50 siti: test di carico in corso.</li></ul><h4>Prossimi passi</h4><ul><li>Stima SSO (Marco) entro il 23/12.</li></ul></div>
+ </div>
+ <aside style="width:300px;display:flex;flex-direction:column;gap:14px">
+  <div class="card" style="padding:14px"><div style="display:flex;justify-content:space-between;font-weight:600;font-size:13px;margin-bottom:8px">People <span class="lnk" style="font-weight:500">${I('plus','s')}Add</span></div>
+   ${[['MR','Marco Rossi','PM Borealis · from 6 recordings'],['GS','Giulia Serra','QA · from 4 recordings'],['TB','Tom Becker','CTO Borealis · added by hand']].map(([a,n,r])=>`<div style="display:flex;gap:10px;align-items:center;padding:6px 0"><span class="av" style="width:30px;height:30px">${a}</span><div><div style="font-size:13.5px;font-weight:500">${n}</div><div style="font-size:12px;color:var(--faint)">${r}</div></div></div>`).join('')}</div>
+  <div class="card" style="padding:14px"><div style="display:flex;justify-content:space-between;font-weight:600;font-size:13px">Notes <span style="font-weight:400;color:var(--faint);font-size:12px">Unsaved</span></div><div style="font-size:12px;color:var(--faint);margin:2px 0 8px">Only for you — never used in the report.</div>
+   <div style="border:1px solid var(--line2);border-radius:8px;padding:10px;font-size:13px;line-height:1.55;height:150px;color:var(--ink2)">Tom preferisce le call il martedì. Contratto quadro in scadenza a giugno: sentire l'ufficio acquisti prima.</div>
+   <div style="text-align:right;margin-top:8px"><button class="btn sm pri">${I('check','s')}Save notes</button></div></div>
+ </aside></div></section>`));
+
+/* tags manager */
+const krow=(k,n,c,hov)=>`<div class="trow${hov?' hov':''}"><span class="grip">${I('grip','s')}</span><span style="display:flex;gap:8px;align-items:center"><span class="kdot" style="--c:${c};opacity:1"></span>${k}</span><span style="color:var(--faint);font-size:12.5px">${n} recordings</span><span class="acts"><button class="icbtn" aria-label="Rename">${I('pencil','s')}</button><button class="icbtn" aria-label="Move to folder">${I('move','s')}</button><button class="icbtn" aria-label="Delete" style="color:#b91c1c">${I('trash','s')}</button></span></div>`;
+add('tags','Tags',`<h2>Tags — gestire cartelle e tag</h2><ul>
+<li>A sinistra le <b>cartelle</b> (i tag padre), in fondo <b>Unfiled</b> con i tag sciolti. A destra i tag della cartella scelta.</li>
+<li>Per spostare un tag lo si <b>trascina su una cartella</b>; per chi non usa il trascinamento c'è “Move to…”.</li>
+<li>La cartella è anche un tag: in testa si vede quante registrazioni lo hanno direttamente, con rinomina ed eliminazione.</li>
+<li>Il limite di due livelli lo spiego dove serve: un tag che ha figli non può andare dentro un'altra cartella.</li>
+<li><b>New folder</b> crea un tag padre, <b>New tag in Clienti</b> crea un figlio già al suo posto.</li></ul>`,
+ shell('Tags',`<aside class="pane tm-left"><div class="ph1" style="padding:22px 20px 12px"><div><h1 style="font-size:26px">Tags</h1><p>4 folders · 17 tags</p></div></div>
+ <div style="padding:0 14px 10px"><div class="qfield" style="min-height:36px">${I('search','s')}<input placeholder="Find a tag"></div></div>
+ <div class="scroll">${Object.entries(F).map(([f,v],i)=>`<div class="frow ${i===0?'on':''} ${i===1?'drop':''}"><span class="fdot" style="--c:${v.c};width:12px;height:12px"></span><div><div class="nm">${f}</div><small>${Object.keys(v.kids).length} tags${i===1?' · drop to move here':''}</small></div><span class="n">${v.own+Object.values(v.kids).reduce((a,b)=>a+b,0)}</span></div>`).join('')}
+ <div class="frow"><span class="fdot" style="--c:${LC};width:12px;height:12px"></span><div><div class="nm">Unfiled</div><small>tags with no folder</small></div><span class="n">3</span></div>
+ <div style="padding:12px 14px"><button class="btn" style="width:100%;justify-content:center">${I('plus','s')}New folder</button></div></div></aside>
+ <div class="page" style="position:relative"><div class="ph1"><div><div style="display:flex;gap:10px;align-items:center"><span class="fdot" style="--c:#c2410c;width:14px;height:14px"></span><h1>Clienti</h1><button class="icbtn" aria-label="Rename folder">${I('pencil','s')}</button></div><p>Folder with 3 tags · the folder tag itself is on 3 recordings</p></div><span class="ctl"><button class="btn" style="color:#b91c1c">${I('trash','s')}Delete folder</button></span></div>
+ <div style="padding:0 32px"><div class="card" style="overflow:hidden">
+  <div style="display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg)"><div class="qfield" style="min-height:34px;flex:1">${I('plus','s')}<input placeholder="New tag in Clienti…"></div><button class="btn pri">Add</button></div>
+  ${krow('Acme',9,'#c2410c')}${krow('Borealis',14,'#c2410c',1)}${krow('Nimbus',6,'#c2410c')}
+ </div>
+ <div class="hint" style="padding:12px 2px">A folder can't go inside another folder: AudioVault keeps tags to two levels.</div></div>
+ <div class="ghostdrag" style="top:262px;left:14px">${I('grip','s')}<span class="kdot" style="--c:#c2410c;opacity:1"></span>Nimbus → Team</div>
+ </div>`));
+
+/* contacts */
+const crow=(a,n,r,e,p,pr,sel)=>`<tr class="${sel?'sel':''}"><td><span style="display:flex;gap:10px;align-items:center"><span class="av" style="width:30px;height:30px">${a}</span><b style="font-weight:500">${n}</b></span></td><td>${r}</td><td style="color:var(--mute)">${e}</td><td style="color:var(--mute)">${p}</td><td>${pr.map(x=>`<span class="chipp">${x}</span>`).join('')||'<span style="color:var(--faint)">—</span>'}</td></tr>`;
+add('contacts','Contacts',`<h2>Contacts</h2><ul><li>Tabella leggibile con ricerca (nome, ruolo, email, telefono, progetto, come oggi).</li><li>La scheda a destra modifica il contatto senza aprire un modulo in mezzo alla lista; in fondo i progetti collegati e l'eliminazione.</li></ul>`,
+ shell('Contacts',`<div class="page"><div class="ph1"><div><h1>Contacts</h1><p>38 people</p></div><span class="ctl"><div class="qfield" style="min-height:36px;width:300px">${I('search','s')}<input placeholder="Name, role, email, phone, project"></div><button class="btn pri">${I('plus','s')}New contact</button></span></div>
+ <div style="padding:0 32px"><table class="ctable"><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Projects</th></tr></thead><tbody>
+ ${crow('AK','Anna Kraus','Product owner','anna@borealis.example','+49 30 555 0101',['Borealis — pilota'])}
+ ${crow('GS','Giulia Serra','QA lead','giulia.serra@example.com','+39 02 555 0172',['Borealis — pilota','Team Platform'])}
+ ${crow('LB','Luca Bianchi','Engineer','luca.b@example.com','',['Team Platform'])}
+ ${crow('MR','Marco Rossi','Project manager','marco.rossi@example.com','+39 333 555 0190',['Borealis — pilota','Acme — rinnovo 2027'],1)}
+ ${crow('TB','Tom Becker','CTO Borealis','tom@borealis.example','',['Borealis — pilota'])}
+ ${crow('SV','Sara Verdi','Account Acme','s.verdi@acme.example','+39 06 555 0133',[])}
+ </tbody></table></div></div>
+ <aside class="pane" style="width:340px;border-left:1px solid var(--line);border-right:0;background:var(--surface);padding:22px;gap:14px">
+  <div style="display:flex;gap:12px;align-items:center"><span class="av" style="width:44px;height:44px;font-size:14px">MR</span><div><div class="serif" style="font-size:22px">Marco Rossi</div><div style="font-size:12.5px;color:var(--faint)">In 2 projects · 14 recordings</div></div></div>
+  <div class="field"><label>Name</label><div class="in">Marco Rossi</div></div>
+  <div class="field"><label>Role</label><div class="in">Project manager</div></div>
+  <div class="field"><label>Email</label><div class="in">marco.rossi@example.com</div></div>
+  <div class="field"><label>Phone</label><div class="in">+39 333 555 0190</div></div>
+  <div class="field"><label>Notes</label><div class="in" style="height:64px;align-items:flex-start;color:var(--mute)">Referente unico per Borealis.</div></div>
+  <div style="display:flex;gap:8px;margin-top:auto"><button class="btn" style="color:#b91c1c">${I('trash','s')}Delete</button><span style="margin-left:auto"></span><button class="btn">Cancel</button><button class="btn pri">Save</button></div>
+ </aside>`));
+
+/* logs */
+const L=(t,l,m,x)=>`<div class="ll ${l==='warn'?'warn':l==='err'?'err':''}"><span class="tm">${t}</span><span class="lv ${l}">${l==='err'?'ERROR':l.toUpperCase()}</span><span>${m}</span>${x?`<span class="x">${x}</span>`:''}</div>`;
+add('logs','Logs',`<h2>Logs</h2><ul><li>Pagina secondaria, raggiungibile dall'icona in alto a destra (resta nella navigazione, solo meno in vista).</li><li>Stesse funzioni di oggi: filtro per livello con i conteggi, aggiornamento automatico, scorrimento automatico, righe espandibili con i dettagli, svuota.</li></ul>`,
+ shell('Logs',`<div class="page"><div class="ph1"><div><h1>Logs</h1><p><span class="st done"><i></i>Live</span> · 1,204 entries</p></div><span class="ctl"><span class="seg"><span class="on">All</span><span>Info</span><span>Warn · 3</span><span>Error · 2</span></span><button class="btn sm">${I('check','s')}Auto-refresh</button><button class="btn sm">${I('check','s')}Follow</button><button class="btn sm" style="color:#b91c1c">${I('trash','s')}Clear</button></span></div>
+ <div class="logbox"><div class="lh">${I('term','s')}Newest at the bottom · click a line for details</div>
+ ${L('11:02:14','info','watcher: new file 2026-12-21 10-02-11.mkv')}
+ ${L('11:02:14','info','sidecar applied: title, 2 tags, 3 participants')}
+ ${L('11:05:00','info','summarizer: picked 1 transcribed record (id 412)')}
+ ${L('11:05:31','warn','llm: response missing "notes" section, using summary only')}
+ ${L('11:08:40','err','stt: request failed for record 409 — ECONNREFUSED','{\n  "recordId": 409,\n  "url": "http://parakeet:8080/v1/transcribe",\n  "attempt": 3\n}')}
+ ${L('11:09:02','info','stt: chunk 5/8 done for record 411 (62%)')}
+ ${L('11:10:00','dbg','limits: 2 of 5 LLM calls used today')}
+ ${L('11:12:45','info','scan: 31 files scanned, 2 new')}
+ </div></div>`));
+
+/* settings */
+add('settings','Settings',`<h2>Settings</h2><ul><li>Le impostazioni divise in sezioni invece di un'unica lista: <b>Overview</b> (numeri e uso LLM degli ultimi 30 giorni), <b>Transcription</b>, <b>Summaries</b> (provider, modelli, limite, prompt), <b>Import</b>.</li><li>Le stesse chiavi di oggi. Un'unica barra “Unsaved changes · Save” in basso quando si modifica qualcosa.</li></ul>`,
+ shell('Settings',`<aside class="pane snav"><a>${I('info','s')}Overview</a><a>${I('mic','s')}Transcription</a><a class="on">${I('sparkles','s')}Summaries</a><a>${I('upload','s')}Import</a><a>${I('term','s')}Logs</a></aside>
+ <div class="page" style="position:relative"><div style="max-width:760px;padding:26px 36px 90px">
+ <h1 class="serif" style="font-size:30px;font-weight:500">Summaries</h1><p style="color:var(--mute);font-size:13.5px;margin-bottom:18px">How recordings are summarized once transcribed. Changes apply to the next summary, no restart.</p>
+ <div class="card" style="padding:16px;margin-bottom:16px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px"><div class="kpi"><div class="n">233</div><div class="l">summarized</div></div><div class="kpi"><div class="n">4</div><div class="l">waiting</div></div><div class="kpi"><div class="n">2 / 5</div><div class="l">LLM calls today</div></div></div>
+  <div style="font-size:12px;color:var(--faint);margin-bottom:2px">LLM calls, last 30 days</div><div class="chart">${[2,5,1,0,3,5,4,2,0,0,5,3,2,1,4,5,5,2,0,0,3,4,2,5,1,0,2,3,4,2].map(v=>`<i class="${v===5?'full':''}" style="height:${v*20}%" title="${v}"></i>`).join('')}</div></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+  <div class="field"><label>Provider</label><span class="seg"><span class="on">Google Gemini</span><span>OpenAI</span></span></div>
+  <div class="field"><label>Gemini model</label><div class="in">gemini-2.5-flash ${I('down','s')}</div></div>
+  <div class="field"><label>Daily limit</label><div class="in" style="border-color:var(--brand)">5</div><span class="help">Max LLM calls per day</span></div>
+  <div class="field"><label>Check for new transcripts every</label><div class="in">30 <span style="color:var(--faint)">minutes</span></div></div>
+ </div>
+ <div class="field" style="margin-top:16px"><label>Prompt</label><div class="in mono" style="height:120px;align-items:flex-start;font-size:12.5px;line-height:1.6;color:var(--ink2)">Riassumi la riunione seguente in italiano. Sezioni: Punti chiave, Azioni (con responsabile), Decisioni.<br><br>{transcription}</div><span class="help">Use {transcription} where the text of the meeting goes.</span></div>
+ </div>
+ <div class="savebar">${I('info','s')}Unsaved changes: daily limit <span style="margin-left:auto"></span><button class="btn sm" style="background:none;color:#faf8f5;border-color:#57534e">Discard</button><button class="btn sm pri">Save</button></div></div>`));
+
+add('notes','Note',``,`<div class="notes">
+<h2>Come funzionano le cartelle di tag</h2><ul>
+<li><b>Una cartella è un tag padre.</b> Resta un tag a tutti gli effetti: si può mettere su una registrazione, e nella pagina Tags si vede quante lo hanno direttamente.</li>
+<li><b>Filtrare per cartella</b> = tutte le registrazioni che hanno la cartella o uno dei suoi figli. Si fa tutto nel frontend: mando all'API i tag della cartella in modalità OR, come oggi quando si selezionano più tag.</li>
+<li><b>Limite da sapere:</b> con <i>All</i> (AND) tra due cartelle intere, per esempio “un cliente qualsiasi E una riunione di tipo demo”, l'API di oggi non basta, perché chiederebbe tutti i tag insieme. Due strade: (a) nel modo All le cartelle intere non si possono usare, si usano solo tag singoli; (b) una piccola estensione del backend per accettare gruppi di tag. È l'unico punto in cui servirebbe toccare il backend, quindi è una tua scelta.</li>
+<li>Anche la ricerca nel testo di trascrizioni e riassunti esiste già nell'API (<code>q</code>), ma ignora gli altri filtri. La metterei come opzione separata nel menu di ricerca, o la lascerei fuori se non ti serve.</li></ul>
+<h2>Cosa cambia rispetto a oggi (solo interfaccia)</h2><ul>
+<li>La nuvola di tag sopra la lista → la colonna delle cartelle a sinistra e i gettoni nella barra di ricerca.</li>
+<li>Il campo “Add tag” del dettaglio → il selettore con le cartelle e “Create in [cartella]”.</li>
+<li>Il pulsante Scan → nella barra in alto, su ogni pagina, con l'avviso del risultato.</li>
+<li>Il pannello di dettaglio stretto → la pagina di lettura, con il player fisso in basso che continua a suonare quando si cambia riunione.</li>
+<li>La tendina degli stati → le viste a sinistra (To summarize, In progress, Errors).</li>
+<li>Il dettaglio di una registrazione avrà un URL proprio (<code>/recordings/:id</code>), così il tasto indietro del browser funziona.</li></ul>
+<h2>Ancora da decidere</h2><ul>
+<li>Lingua dell'interfaccia (inglese come oggi, o italiano).</li>
+<li>Tema scuro: la palette calda ha anche una versione scura; la aggiungo con il selettore?</li>
+<li>AND tra cartelle intere: strada (a) o (b) qui sopra.</li></ul>
+</div>`);
+
+/* ---------- render ---------- */
+document.getElementById('tabs').innerHTML=screens.map((s,i)=>`<button role="tab" aria-selected="${i===0}" data-t="${s.id}">${s.label}</button>`).join('');
+document.getElementById('screens').innerHTML=screens.map((s,i)=>`<section class="wrap${i===0?' on':''}" id="${s.id}">${s.brief?`<div class="brief">${s.brief}</div>`:''}${s.html}</section>`).join('');
+document.querySelectorAll('[data-w]').forEach(w=>{const n=+w.dataset.w,p=+w.dataset.p;let h='';for(let i=0;i<n;i++){const v=20+Math.abs(Math.sin(i*1.7)*Math.cos(i*.37))*80;h+=`<i class="${i/n<p?'p':''}" style="height:${v}%"></i>`}w.innerHTML=h});
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('#tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+ document.querySelectorAll('.wrap').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
+ window.scrollTo(0,0);
+});
+</script>
+</body>
+</html>

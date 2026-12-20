@@ -1,11 +1,11 @@
 import { create } from 'zustand';
-import type { AudioRecord } from '../api/records';
 
+// Recordings list filters. They live here (not in the page) so they survive navigating away and back.
 interface AppState {
-  selectedRecordId: number | null;
-  sideSheetOpen: boolean;
   searchQuery: string;
+  /** Comma-separated statuses, '' = all (the API accepts a list). */
   statusFilter: string;
+  /** Tag filter tokens: "12" = one tag, "f:12" = folder 12 and its children (see lib/tags.ts). */
   tagFilter: string[];
   tagFilterMode: 'or' | 'and';
   dateFrom: string;
@@ -13,9 +13,6 @@ interface AppState {
   sortBy: string;
   sortOrder: 'asc' | 'desc';
 
-  setSelectedRecord: (id: number | null) => void;
-  openSideSheet: (record: AudioRecord) => void;
-  closeSideSheet: () => void;
   setSearchQuery: (query: string) => void;
   setStatusFilter: (status: string) => void;
   setTagFilter: (tags: string[]) => void;
@@ -24,12 +21,9 @@ interface AppState {
   setDateTo: (date: string) => void;
   setSortBy: (by: string) => void;
   setSortOrder: (order: 'asc' | 'desc') => void;
-  toggleSortOrder: () => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
-  selectedRecordId: null,
-  sideSheetOpen: false,
   searchQuery: '',
   statusFilter: '',
   tagFilter: [],
@@ -39,14 +33,6 @@ export const useAppStore = create<AppState>((set) => ({
   sortBy: 'recorded_at',
   sortOrder: 'desc',
 
-  setSelectedRecord: (id) => set({ selectedRecordId: id }),
-
-  openSideSheet: (record) =>
-    set({ selectedRecordId: record.id, sideSheetOpen: true }),
-
-  closeSideSheet: () =>
-    set({ sideSheetOpen: false, selectedRecordId: null }),
-
   setSearchQuery: (query) => set({ searchQuery: query }),
   setStatusFilter: (status) => set({ statusFilter: status }),
   setTagFilter: (tags) => set({ tagFilter: tags }),
@@ -55,6 +41,4 @@ export const useAppStore = create<AppState>((set) => ({
   setDateTo: (date) => set({ dateTo: date }),
   setSortBy: (by) => set({ sortBy: by }),
   setSortOrder: (order) => set({ sortOrder: order }),
-  toggleSortOrder: () =>
-    set((state) => ({ sortOrder: state.sortOrder === 'asc' ? 'desc' : 'asc' })),
 }));

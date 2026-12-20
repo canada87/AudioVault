@@ -48,16 +48,28 @@ backend/src/
   watcher.ts            — chokidar directory watcher + manual scanDirectory(); applies the `<base>.json` sidecar
 
 frontend/src/
-  App.tsx               — React Router layout and routes
+  App.tsx               — top bar (nav, LLM quota, Scan, Logs/Settings) + routes; PlayerProvider wraps everything
+  index.css             — colour tokens (warm "reader" palette) + shared classes (.field-input, .tag-pill, .reading…)
   pages/
-    ListView.tsx        — main record list with search/filter/pagination
-    CalendarView.tsx    — calendar-based browsing
-    RecordDetail.tsx    — single record: audio player, transcript, summary, tags, participants (RecordParticipantsBox)
-    SettingsPage.tsx    — all runtime settings + LLM usage chart + import tool
-    LogsPage.tsx        — live log viewer
-  components/           — StatusBadge, TagPill, ConfirmDialog, FolderBrowser, DurationDisplay
-  api/                  — typed fetch wrappers (records, tags, settings, stats)
+    RecordingsPage.tsx  — views + tag folders | inbox list | reader; `/` and `/recordings/:id` (nested route, list state survives)
+    RecordDetail.tsx    — the reader: summary/transcript/info, tags (TagPicker), participants, actions menu, rename
+    CalendarView.tsx    — month/week/day; clicking an event goes to /recordings/:id
+    ProjectsPage.tsx / ProjectDetail.tsx, TagsPage.tsx, ContactsPage.tsx, SettingsPage.tsx, LogsPage.tsx
+  components/
+    ui.tsx              — Button, IconButton, MenuItem, PageHeader, Card, Segmented, EmptyState, Avatar, useDismiss
+    Player.tsx          — app-wide audio dock (wavesurfer); usePlayer().playRecord(record)
+    TagPicker.tsx       — searchable tag checklist grouped by folder, with "create in folder"
+    recordings/         — SourcesPane (views + tag folders), SearchBar (title search + tag tokens)
+    tagColors.ts        — one colour per tag family, applied through the CSS var --c
+  lib/
+    tags.ts             — tag tree (folders = root tags with children), filter tokens ("12" / "f:12" = whole folder)
+    records.ts          — recordTitle() (title = display_name minus the date base), list previews
+  api/                  — typed fetch wrappers (records, tags, settings, stats, projects, contacts…)
 ```
+
+Design reference: `docs/redesign-B.html` (static mockup of every screen). Fonts are self-hosted via
+`@fontsource-variable/*` (no external requests). Folder tag filters are OR-only: `/api/records` cannot AND
+whole folders, so "All" is disabled when a folder token is present (`canUseAllMode` in `lib/tags.ts`).
 
 ## Key architectural patterns
 
@@ -168,4 +180,4 @@ All LLM-related vars can be changed at runtime via Settings UI — no restart ne
 - **LLM_PROVIDER read at call time**: `generateSummary()` reads `process.env['LLM_PROVIDER']` on every call. Keep it that way — it's what enables runtime switching.
 - **File paths**: `watcher.ts` normalizes all paths to forward slashes via `normalizePath()`. Always use normalized paths when querying `records.file_path`.
 - **MCP server**: read-only and stateless (new server + transport per request, JSON replies). Keep tool output compact — listings must not carry bodies, long text goes through offset/`query` windows. Import `z` from `'zod/v3'` in `mcp/server.ts`: the root `'zod'` export makes `tsc` fail with TS2589 / run out of memory against the MCP SDK types. `pdfjs-dist` is ESM-only, hence the `dynamicImport` helper in `documentText.ts`.
-- **Frontend `EDITABLE_KEYS`**: adding a new setting to the backend `ALLOWED_KEYS` set also requires adding it to `EDITABLE_KEYS` in `SettingsPage.tsx` for it to appear in the UI.
+- **Frontend `EDITABLE_KEYS`**: adding a new setting to the backend `ALLOWED_KEYS` set also requires adding it to `EDITABLE_KEYS` in `SettingsPage.tsx` for it to appear in the UI (its `section` picks the settings tab; none = "Other").

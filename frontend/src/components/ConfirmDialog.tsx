@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { Button } from './ui';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -22,50 +23,58 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps): React.ReactElement | null {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const descId = useId();
+
+  // Callers pass inline handlers: keep the latest in a ref so focus is set only when the dialog opens.
+  const cancelHandler = useRef(onCancel);
+  cancelHandler.current = onCancel;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    cancelRef.current?.focus();
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') cancelHandler.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-stone-900/50" onClick={onCancel} aria-hidden="true" />
       <div
-        className="absolute inset-0 bg-black/50"
-        onClick={onCancel}
-        aria-hidden="true"
-      />
-
-      {/* Dialog */}
-      <div className="relative bg-card border border-border rounded-lg shadow-lg p-6 w-full max-w-md mx-4">
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        className="relative bg-card border border-border rounded-xl shadow-[0_24px_60px_-20px_rgba(41,37,36,0.45)] p-6 w-full max-w-md"
+      >
         <div className="flex items-start gap-4">
           {destructive && (
-            <div className="flex-shrink-0 w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
-              <AlertTriangle className="w-5 h-5 text-destructive" />
+            <div className="shrink-0 w-10 h-10 rounded-full bg-destructive/10 grid place-items-center">
+              <AlertTriangle className="w-5 h-5 text-destructive" aria-hidden />
             </div>
           )}
-          <div className="flex-1">
-            <h3 className="text-base font-semibold text-foreground mb-2">{title}</h3>
-            <p className="text-sm text-muted-foreground">{description}</p>
+          <div className="flex-1 min-w-0">
+            <h3 id={titleId} className="text-base font-semibold text-foreground mb-1.5">
+              {title}
+            </h3>
+            <p id={descId} className="text-sm text-muted-foreground">
+              {description}
+            </p>
           </div>
         </div>
-
-        <div className="flex justify-end gap-3 mt-6">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-4 py-2 text-sm font-medium rounded-md border border-border bg-background text-foreground hover:bg-accent transition-colors"
-          >
+        <div className="flex justify-end gap-2 mt-6">
+          <Button ref={cancelRef} variant="secondary" onClick={onCancel}>
             {cancelLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-              destructive
-                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                : 'bg-primary text-primary-foreground hover:bg-primary/90'
-            }`}
-          >
+          </Button>
+          <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
             {confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

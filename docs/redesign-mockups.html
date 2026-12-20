@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioVault — mockup redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,sans-serif;background:#e7e5e4;color:#1c1917}
+  svg.ic{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  svg.ic.fill{fill:currentColor;stroke:none}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+  /* page chrome */
+  .top{position:sticky;top:0;z-index:50;background:#1c1917;color:#fafaf9;padding:12px 24px;display:flex;gap:24px;align-items:center}
+  .top h1{font-size:15px;font-weight:600}
+  .tabs{display:flex;gap:4px}
+  .tabs button{padding:7px 14px;border-radius:8px;font-size:13px;color:#a8a29e}
+  .tabs button[aria-selected=true]{background:#fafaf9;color:#1c1917;font-weight:600}
+  .wrap{padding:24px;display:none;overflow-x:auto}
+  .wrap .frame{width:1280px;flex-shrink:0}
+  .wrap.on{display:block}
+  .brief{max-width:1280px;margin:0 auto 16px;background:#fff;border-radius:12px;padding:16px 20px;font-size:14px;line-height:1.6}
+  .brief h2{font-size:16px;margin-bottom:4px}
+  .brief ul{margin:6px 0 0 18px}
+  .frame{max-width:1280px;height:800px;margin:0 auto;border-radius:12px;overflow:hidden;box-shadow:0 20px 50px -20px rgba(0,0,0,.35);display:flex}
+  .notes{max-width:900px;margin:0 auto;background:#fff;border-radius:12px;padding:24px 28px;font-size:14px;line-height:1.65}
+  .notes h2{font-size:18px;margin:18px 0 6px}.notes h2:first-child{margin-top:0}
+  .notes ul{margin-left:20px}
+
+  /* ============ A — STUDIO (light, teal) ============ */
+  .A{font-family:'Plus Jakarta Sans',sans-serif;background:#f6f7f7;color:#0f2a2a;font-size:14px}
+  .A .side{width:228px;background:#fff;border-right:1px solid #e3e8e8;display:flex;flex-direction:column;padding:16px 12px}
+  .A .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-weight:700;font-size:16px}
+  .A .logo{width:28px;height:28px;border-radius:8px;background:#0d9488;color:#fff;display:grid;place-items:center}
+  .A .grp{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#64748b;padding:14px 10px 6px}
+  .A .nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:#334155;font-weight:500;text-decoration:none;cursor:pointer}
+  .A .nav a:hover{background:#f1f5f5}
+  .A .nav a.act{background:#ccfbf1;color:#0f5e57;font-weight:600}
+  .A .nav .cnt{margin-left:auto;font-size:12px;color:#64748b;font-variant-numeric:tabular-nums}
+  .A .quota{margin-top:auto;border:1px solid #e3e8e8;border-radius:10px;padding:12px;font-size:12px;color:#475569}
+  .A .bar{height:6px;border-radius:9px;background:#e2e8f0;margin:8px 0 4px;overflow:hidden}.A .bar i{display:block;height:100%;background:#0d9488;border-radius:9px}
+  .A .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .A .hdr{padding:18px 24px 12px;display:flex;align-items:center;gap:12px}
+  .A .hdr h2{font-size:20px;font-weight:700}
+  .A .search{flex:1;max-width:380px;margin-left:auto;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dbe3e3;border-radius:9px;padding:8px 12px;color:#64748b}
+  .A .kbd{margin-left:auto;font-size:11px;border:1px solid #dbe3e3;border-radius:5px;padding:1px 6px}
+  .A .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9px;font-weight:600;font-size:13px;border:1px solid #dbe3e3;background:#fff}
+  .A .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff}
+  .A .filters{display:flex;gap:8px;padding:0 24px 12px;align-items:center;border-bottom:1px solid #e3e8e8}
+  .A .fpill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;border:1px dashed #cbd5d5;font-size:12.5px;color:#475569;font-weight:500}
+  .A .fpill.on{border-style:solid;background:#f0fdfa;border-color:#5eead4;color:#0f5e57}
+  .A .list{flex:1;overflow:auto;padding:8px 16px 16px}
+  .A .day{font-size:12px;font-weight:600;color:#64748b;padding:14px 8px 6px;display:flex;justify-content:space-between}
+  .A .row{display:grid;grid-template-columns:18px 1fr auto;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
+  .A .row:hover{background:#fff}
+  .A .row.sel{background:#fff;box-shadow:0 0 0 1.5px #14b8a6}
+  .A .row .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .A .row .m{font-size:12px;color:#64748b;display:flex;gap:8px;align-items:center;margin-top:2px;font-variant-numeric:tabular-nums}
+  .A .chk{width:16px;height:16px;border:1.5px solid #cbd5d5;border-radius:4px}
+  .A .tg{font-size:11.5px;padding:1px 8px;border-radius:99px;background:#eef2f2;color:#334155;font-weight:500}
+  .A .detail{width:540px;background:#fff;border-left:1px solid #e3e8e8;display:flex;flex-direction:column}
+  .A .dh{padding:18px 22px 14px;border-bottom:1px solid #eef2f2}
+  .A .dh h3{font-size:18px;font-weight:700;display:flex;gap:8px;align-items:center}
+  .A .dh .meta{font-size:12.5px;color:#64748b;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .A .acts{display:flex;gap:8px;margin-top:12px}
+  .A .player{margin:14px 22px 0;padding:12px;border-radius:12px;background:#f0fdfa;display:flex;align-items:center;gap:12px}
+  .A .play{width:38px;height:38px;border-radius:50%;background:#0d9488;color:#fff;display:grid;place-items:center;flex-shrink:0}
+  .A .wave{flex:1;height:40px;display:flex;align-items:center;gap:2px}
+  .A .wave i{flex:1;background:#99d8cf;border-radius:2px}.A .wave i.p{background:#0d9488}
+  .A .time{font-size:12px;color:#475569;font-variant-numeric:tabular-nums}
+  .A .seg{display:flex;gap:2px;margin:16px 22px 0;background:#f1f5f5;border-radius:9px;padding:3px}
+  .A .seg button{flex:1;padding:6px;border-radius:7px;font-size:13px;font-weight:500;color:#475569;display:flex;gap:6px;justify-content:center;align-items:center}
+  .A .seg button.on{background:#fff;color:#0f2a2a;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .A .body{flex:1;overflow:auto;padding:16px 22px;line-height:1.65}
+  .A .body h4{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#0f766e;margin:14px 0 4px}
+  .A .body ul{margin-left:18px}
+  .A .meta2{border-top:1px solid #eef2f2;padding:14px 22px;display:grid;grid-template-columns:90px 1fr;gap:10px 12px;font-size:13px;align-items:center}
+  .A .meta2 .k{color:#64748b;font-weight:500}
+  .A .av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#e0e7ff;color:#3730a3;font-size:10.5px;font-weight:700;margin-right:-6px;border:2px solid #fff}
+
+  /* status (shared shape, per-theme colors) */
+  .st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;white-space:nowrap}
+  .st i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .st.pending i{background:#94a3b8}.st.transcribing i{background:#3b82f6;animation:pulse 1.2s infinite}
+  .st.transcribed i{background:#14b8a6}.st.processing i{background:#f59e0b;animation:pulse 1.2s infinite}
+  .st.done i{background:#22c55e}.st.error i{background:#ef4444}
+  @keyframes pulse{50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){.st i{animation:none!important}}
+  .prog{width:60px;height:4px;border-radius:4px;background:#dbeafe;overflow:hidden;display:inline-block}.prog b{display:block;height:100%;background:#3b82f6}
+
+  /* ============ B — READER (warm, editorial) ============ */
+  .B{font-family:Inter,sans-serif;background:#faf8f5;color:#292524;font-size:14px;flex-direction:column}
+  .B .tb{height:56px;display:flex;align-items:center;gap:22px;padding:0 24px;border-bottom:1px solid #ece7e1;background:#faf8f5}
+  .B .brand{font-family:Newsreader,serif;font-size:20px;font-weight:600;display:flex;gap:8px;align-items:center}
+  .B .brand .logo{width:26px;height:26px;border-radius:7px;background:#9a3412;color:#fff;display:grid;place-items:center}
+  .B .tnav{display:flex;gap:4px}
+  .B .tnav a{padding:6px 12px;border-radius:7px;color:#78716c;font-weight:500;cursor:pointer}
+  .B .tnav a.act{color:#292524;background:#f0ebe4}
+  .B .tsearch{margin-left:auto;width:300px;display:flex;align-items:center;gap:8px;border:1px solid #e7e0d8;border-radius:8px;padding:7px 11px;color:#a8a29e;background:#fff}
+  .B .cols{flex:1;display:flex;min-height:0}
+  .B .inbox{width:420px;border-right:1px solid #ece7e1;display:flex;flex-direction:column}
+  .B .ih{padding:14px 18px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .B .chip{font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid #e7e0d8;color:#57534e;display:inline-flex;gap:5px;align-items:center;background:#fff}
+  .B .chip.on{background:#292524;color:#faf8f5;border-color:#292524}
+  .B .items{flex:1;overflow:auto}
+  .B .day{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#a8a29e;padding:16px 18px 6px}
+  .B .it{padding:12px 18px;border-left:3px solid transparent;cursor:pointer}
+  .B .it:hover{background:#f5f1ec}
+  .B .it.sel{background:#fff;border-left-color:#9a3412}
+  .B .it .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .B .it .t{font-weight:600;font-size:14.5px}
+  .B .it .tm{font-size:12px;color:#a8a29e;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .B .it .ex{font-size:13px;color:#78716c;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
+  .B .it .r3{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:12px;color:#a8a29e}
+  .B .tg{color:#9a3412;font-weight:500}
+  .B .read{flex:1;overflow:auto;background:#fff}
+  .B .doc{max-width:700px;margin:0 auto;padding:36px 40px 120px}
+  .B .crumbs{font-size:12px;color:#a8a29e;display:flex;gap:6px;align-items:center}
+  .B .doc h2{font-family:Newsreader,serif;font-size:34px;font-weight:500;line-height:1.15;margin:8px 0 10px;letter-spacing:-.01em}
+  .B .byline{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13px;color:#78716c;padding-bottom:18px;border-bottom:1px solid #ece7e1}
+  .B .av{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fde7d3;color:#9a3412;font-size:10.5px;font-weight:700;margin-right:-7px;border:2px solid #fff}
+  .B .dtabs{display:flex;gap:22px;margin:20px 0 4px;font-size:13.5px;border-bottom:1px solid #ece7e1}
+  .B .dtabs button{padding:0 0 10px;color:#a8a29e;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .B .dtabs button.on{color:#292524;border-bottom-color:#9a3412}
+  .B .prose{font-family:Newsreader,serif;font-size:18.5px;line-height:1.7;color:#292524}
+  .B .prose h4{font-family:Inter,sans-serif;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9a3412;margin:24px 0 6px}
+  .B .prose ul{margin-left:22px}.B .prose li{margin:4px 0}
+  .B .ctl{display:flex;gap:8px;margin-left:auto}
+  .B .ibtn{display:inline-flex;gap:6px;align-items:center;padding:7px 11px;border-radius:8px;border:1px solid #e7e0d8;font-size:13px;font-weight:500;background:#fff}
+  .B .ibtn.pri{background:#9a3412;border-color:#9a3412;color:#fff}
+  .B .dock{position:absolute;left:0;right:0;bottom:0;height:68px;background:#292524;color:#faf8f5;display:flex;align-items:center;gap:16px;padding:0 24px}
+  .B .dock .play{width:40px;height:40px;border-radius:50%;background:#faf8f5;color:#292524;display:grid;place-items:center}
+  .B .dock .wave{flex:1;height:34px;display:flex;align-items:center;gap:2px}
+  .B .dock .wave i{flex:1;background:#57534e;border-radius:2px}.B .dock .wave i.p{background:#fdba74}
+  .B .dock .nm{width:240px;font-size:13px}.B .dock .nm small{display:block;color:#a8a29e;font-size:12px}
+  .B .dock .time{font-size:12px;color:#d6d3d1;font-variant-numeric:tabular-nums}
+  .B .st.done i{background:#65a30d}
+
+  /* ============ C — CONSOLE (dark, dense) ============ */
+  .C{font-family:Inter,sans-serif;background:#0b0f14;color:#d5dde6;font-size:13px;flex-direction:column}
+  .C .mono{font-family:'JetBrains Mono',monospace}
+  .C .tb{height:48px;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid #1c2530;background:#0e131a}
+  .C .brand{display:flex;gap:8px;align-items:center;font-weight:600;color:#fff}
+  .C .brand .logo{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#6366f1,#22d3ee);display:grid;place-items:center;color:#fff}
+  .C .cmd{flex:1;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:8px;background:#121923;border:1px solid #233040;border-radius:8px;padding:6px 10px;color:#6b7c90}
+  .C .kbd{margin-left:auto;font-size:11px;border:1px solid #2a3848;border-radius:4px;padding:0 5px}
+  .C .quota{display:flex;gap:8px;align-items:center;font-size:12px;color:#8a9bb0}
+  .C .dots{display:flex;gap:3px}.C .dots i{width:8px;height:8px;border-radius:2px;background:#22d3ee}.C .dots i.u{background:#233040}
+  .C .body{flex:1;display:flex;min-height:0}
+  .C .rail{width:56px;border-right:1px solid #1c2530;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;background:#0e131a}
+  .C .rail a{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;color:#6b7c90;cursor:pointer}
+  .C .rail a.act{background:#18212c;color:#fff;box-shadow:inset 2px 0 0 #22d3ee}
+  .C .rail a:last-child{margin-top:auto}
+  .C .center{flex:1;display:flex;flex-direction:column;min-width:0}
+  .C .pipe{display:flex;gap:0;padding:14px 16px;border-bottom:1px solid #1c2530}
+  .C .stage{flex:1;padding:8px 12px;border:1px solid #1c2530;margin-right:-1px;cursor:pointer;position:relative}
+  .C .stage:first-child{border-radius:8px 0 0 8px}.C .stage:last-child{border-radius:0 8px 8px 0}
+  .C .stage .n{font-size:20px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+  .C .stage .l{font-size:11px;color:#6b7c90;display:flex;gap:6px;align-items:center;text-transform:uppercase;letter-spacing:.05em}
+  .C .stage.on{background:#121c27;border-color:#22d3ee;z-index:1}
+  .C .stage.err .n{color:#f87171}
+  .C .fbar{display:flex;gap:6px;padding:10px 16px;align-items:center;border-bottom:1px solid #1c2530}
+  .C .fchip{font-size:12px;padding:3px 9px;border-radius:6px;background:#121923;border:1px solid #233040;color:#9fb0c3;display:inline-flex;gap:5px;align-items:center}
+  .C .fchip b{color:#fff;font-weight:500}
+  .C table{width:100%;border-collapse:collapse}
+  .C th{position:sticky;top:0;background:#0b0f14;text-align:left;font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;color:#6b7c90;padding:8px 10px;border-bottom:1px solid #1c2530}
+  .C td{padding:0 10px;height:38px;border-bottom:1px solid #141b24;white-space:nowrap}
+  .C tr.sel td{background:#111b26}
+  .C tr:hover td{background:#0f1720}
+  .C .tt{color:#fff;font-weight:500;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+  .C .dim{color:#6b7c90}
+  .C .tg{font-size:11px;padding:1px 6px;border-radius:4px;background:#17202b;color:#9fb0c3;margin-right:4px}
+  .C .chk{width:14px;height:14px;border:1.5px solid #2a3848;border-radius:3px;display:inline-block;vertical-align:middle}
+  .C .chk.on{background:#22d3ee;border-color:#22d3ee}
+  .C .batch{display:flex;gap:10px;align-items:center;padding:8px 16px;background:#0f2a33;color:#a5f3fc;font-size:12.5px}
+  .C .btn{display:inline-flex;gap:6px;align-items:center;padding:5px 10px;border-radius:6px;font-size:12.5px;font-weight:500;background:#18212c;border:1px solid #233040;color:#d5dde6}
+  .C .btn.pri{background:#22d3ee;border-color:#22d3ee;color:#04141a}
+  .C .drawer{width:500px;border-left:1px solid #1c2530;background:#0e131a;display:flex;flex-direction:column}
+  .C .dh{padding:14px 16px;border-bottom:1px solid #1c2530}
+  .C .dh h3{font-size:16px;color:#fff;font-weight:600}
+  .C .dh .meta{display:flex;gap:10px;margin-top:6px;color:#6b7c90;font-size:12px;align-items:center}
+  .C .wave{height:44px;display:flex;align-items:center;gap:2px;margin:12px 16px 0}
+  .C .wave i{flex:1;background:#233040;border-radius:1px}.C .wave i.p{background:#22d3ee}
+  .C .pl{display:flex;gap:10px;align-items:center;padding:8px 16px 12px;border-bottom:1px solid #1c2530}
+  .C .pbtn{width:30px;height:30px;border-radius:6px;background:#22d3ee;color:#04141a;display:grid;place-items:center}
+  .C .dt{display:flex;border-bottom:1px solid #1c2530;padding:0 8px}
+  .C .dt button{padding:9px 10px;font-size:12.5px;color:#6b7c90;border-bottom:2px solid transparent}
+  .C .dt button.on{color:#fff;border-bottom-color:#22d3ee}
+  .C .txt{flex:1;overflow:auto;padding:12px 16px;line-height:1.6}
+  .C .txt h4{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#22d3ee;margin:12px 0 4px}
+  .C .txt ul{margin-left:16px}
+  .C .kv{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;padding:12px 16px;border-top:1px solid #1c2530;font-size:12.5px}
+  .C .kv .k{color:#6b7c90}
+  .C .st{font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>AudioVault · redesign</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-t="a">A · Studio</button>
+    <button role="tab" aria-selected="false" data-t="b">B · Reader</button>
+    <button role="tab" aria-selected="false" data-t="c">C · Console</button>
+    <button role="tab" aria-selected="false" data-t="n">Note comuni</button>
+  </div>
+</div>
+
+<!-- ================= A ================= -->
+<section class="wrap on" id="a">
+  <div class="brief"><h2>A · Studio — evoluzione pulita</h2>
+    Stessa struttura di oggi (sidebar + lista + pannello dettaglio) ma ripensata. Chiaro, teal, Plus Jakarta Sans.
+    <ul>
+      <li>La nuvola di tag sempre aperta sparisce: filtri <b>Status / Tags / Date</b> come pillole che aprono un popover (la logica AND/OR e i sotto-tag restano lì dentro).</li>
+      <li>Lista raggruppata per giorno invece della tabella; stato = pallino + etichetta (non solo colore).</li>
+      <li>Dettaglio più largo: player in alto, schede <b>Summary · Transcript · Info</b>, tag/partecipanti/nome come proprietà in fondo. Una sola azione primaria (Summarize/Transcribe secondo lo stato), il resto nel menu <b>⋯</b> (Export MD, Delete audio, Delete record).</li>
+      <li>Quota LLM del giorno e Scan sempre visibili nella sidebar.</li>
+    </ul></div>
+  <div class="frame A">
+    <aside class="side">
+      <div class="brand"><span class="logo"><i data-i="audio"></i></span>AudioVault</div>
+      <nav class="nav">
+        <div class="grp">Library</div>
+        <a class="act"><i data-i="audio"></i>Recordings<span class="cnt">248</span></a>
+        <a><i data-i="calendar"></i>Calendar</a>
+        <div class="grp">Organize</div>
+        <a><i data-i="folder"></i>Projects<span class="cnt">12</span></a>
+        <a><i data-i="tag"></i>Tags</a>
+        <a><i data-i="users"></i>Contacts</a>
+        <div class="grp">System</div>
+        <a><i data-i="term"></i>Logs</a>
+        <a><i data-i="sliders"></i>Settings</a>
+      </nav>
+      <div class="quota">
+        <div style="display:flex;justify-content:space-between"><b style="color:#0f2a2a">Summaries today</b><span>3 / 5 left</span></div>
+        <div class="bar"><i style="width:40%"></i></div>
+        <button class="btn" style="width:100%;justify-content:center;margin-top:10px"><i data-i="scan"></i>Scan folder</button>
+      </div>
+    </aside>
+    <div class="main">
+      <div class="hdr"><h2>Recordings</h2>
+        <div class="search"><i data-i="search"></i>Search title, transcript, summary…<span class="kbd">/</span></div>
+      </div>
+      <div class="filters">
+        <span class="fpill"><i data-i="dot"></i>Status<i data-i="down"></i></span>
+        <span class="fpill on"><i data-i="tag"></i>Tags: borealis, demo · OR<i data-i="x"></i></span>
+        <span class="fpill"><i data-i="calendar"></i>Date<i data-i="down"></i></span>
+        <span style="margin-left:auto;font-size:12px;color:#64748b">Newest first <i data-i="down"></i></span>
+      </div>
+      <div class="list" id="listA"></div>
+    </div>
+    <aside class="detail">
+      <div class="dh">
+        <h3>Demo cliente Borealis <i data-i="pencil" style="color:#94a3b8"></i></h3>
+        <div class="meta"><span>Thu 18 Dec 2026 · 11:15</span><span>58:02</span><span class="st done"><i></i>Done</span></div>
+        <div class="acts">
+          <button class="btn pri"><i data-i="sparkles"></i>Re-summarize <span style="opacity:.75;font-weight:500">· 3 left</span></button>
+          <button class="btn"><i data-i="download"></i>Export MD</button>
+          <button class="btn" style="margin-left:auto" aria-label="More actions"><i data-i="more"></i></button>
+        </div>
+      </div>
+      <div class="player"><button class="play" aria-label="Play"><i data-i="play"></i></button><div class="wave" data-w="60" data-p=".35"></div><span class="time">20:14 / 58:02</span></div>
+      <div class="seg"><button class="on"><i data-i="sparkles"></i>Summary</button><button><i data-i="file"></i>Transcript</button><button><i data-i="info"></i>Info</button></div>
+      <div class="body" data-sum></div>
+      <div class="meta2">
+        <span class="k">Tags</span><span><span class="tg">borealis</span> <span class="tg">demo</span> <span class="tg" style="background:none;border:1px dashed #cbd5d5;color:#64748b">+ add</span></span>
+        <span class="k">Participants</span><span><span class="av">MR</span><span class="av" style="background:#fce7f3;color:#9d174d">GS</span><span class="av" style="background:#fef3c7;color:#92400e">AK</span> <span style="margin-left:12px;color:#64748b;font-size:12px">+ add</span></span>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ================= B ================= -->
+<section class="wrap" id="b">
+  <div class="brief"><h2>B · Reader — il riassunto al centro</h2>
+    Stravolgimento: AudioVault diventa una “posta in arrivo” di riunioni da leggere. Caldo, tipografia editoriale (Newsreader per i testi lunghi, Inter per l'interfaccia).
+    <ul>
+      <li>Navigazione in alto, niente sidebar: più spazio orizzontale per leggere.</li>
+      <li>Ogni riunione nella lista mostra già le prime righe del riassunto, i partecipanti e i tag (il dato c'è già nella risposta di <code>/api/records</code>).</li>
+      <li>Il dettaglio è una pagina di lettura vera (colonna ~70 caratteri), non un pannello stretto.</li>
+      <li><b>Player fisso in basso</b> tipo app musicale: l'audio continua mentre si legge o si cambia riunione.</li>
+      <li>Filtri come chip in cima alla lista (stati più usati a un clic).</li>
+    </ul></div>
+  <div class="frame B" style="position:relative">
+    <div class="tb">
+      <span class="brand"><span class="logo"><i data-i="audio"></i></span>AudioVault</span>
+      <nav class="tnav"><a class="act">Recordings</a><a>Calendar</a><a>Projects</a><a>Tags</a><a>Contacts</a></nav>
+      <div class="tsearch"><i data-i="search"></i>Search…</div>
+      <i data-i="term" style="color:#a8a29e"></i><i data-i="sliders" style="color:#a8a29e"></i>
+    </div>
+    <div class="cols">
+      <div class="inbox">
+        <div class="ih">
+          <span class="chip on">All</span><span class="chip"><span class="st done"><i></i></span>Summarized</span><span class="chip"><span class="st transcribed"><i></i></span>To summarize</span><span class="chip"><span class="st error"><i></i></span>Errors</span>
+          <span class="chip"><i data-i="tag"></i>Tags<i data-i="down"></i></span><span class="chip"><i data-i="calendar"></i>Date</span>
+        </div>
+        <div class="items" id="listB"></div>
+      </div>
+      <div class="read"><div class="doc">
+        <div class="crumbs">Thu 18 Dec 2026 · 11:15 · 58 min <span class="st done" style="margin-left:6px"><i></i>Done</span>
+          <span class="ctl"><button class="ibtn"><i data-i="sparkles"></i>Re-summarize · 3 left</button><button class="ibtn" aria-label="More"><i data-i="more"></i></button></span></div>
+        <h2>Demo cliente Borealis</h2>
+        <div class="byline">
+          <span><span class="av">MR</span><span class="av">GS</span><span class="av">AK</span></span><span style="margin-left:6px">Marco R., Giulia S., Anna K.</span>
+          <span class="tg">#borealis</span><span class="tg">#demo</span>
+        </div>
+        <div class="dtabs"><button class="on">Summary</button><button>Transcript</button><button>Notes</button><button>Info</button></div>
+        <div class="prose" data-sum></div>
+      </div></div>
+    </div>
+    <div class="dock">
+      <button class="play" aria-label="Pause"><i data-i="pause"></i></button>
+      <div class="nm">Demo cliente Borealis<small>18 Dec · 11:15</small></div>
+      <span class="time">20:14</span><div class="wave" data-w="120" data-p=".35"></div><span class="time">58:02</span>
+      <span style="font-size:12px;color:#a8a29e">1×</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="wrap" id="c">
+  <div class="brief"><h2>C · Console — la pipeline in vista</h2>
+    Scuro, denso, da strumento tecnico (Inter + JetBrains Mono). Pensato per chi gestisce il flusso più che leggere.
+    <ul>
+      <li>In cima la <b>pipeline</b>: Pending → Transcribing → Transcribed → Processing → Done / Error, con i conteggi. Ogni blocco è un filtro (sostituisce la tendina degli stati).</li>
+      <li>Barra comandi <b>Ctrl K</b> per cercare registrazioni, saltare a progetti, lanciare Scan.</li>
+      <li>Quota LLM nella barra in alto come 5 tacche.</li>
+      <li>Tabella compatta (righe 38px) con selezione multipla e barra azioni batch; dettaglio come drawer a destra.</li>
+    </ul></div>
+  <div class="frame C">
+    <div class="tb">
+      <span class="brand"><span class="logo"><i data-i="audio"></i></span>AudioVault</span>
+      <div class="cmd"><i data-i="search"></i>Search recordings, jump to project, run command…<span class="kbd mono">Ctrl K</span></div>
+      <span class="quota">LLM today <span class="dots"><i></i><i></i><i></i><i class="u"></i><i class="u"></i></span> <span class="mono">3/5</span></span>
+    </div>
+    <div class="body">
+      <nav class="rail"><a class="act" title="Recordings"><i data-i="audio"></i></a><a title="Calendar"><i data-i="calendar"></i></a><a title="Projects"><i data-i="folder"></i></a><a title="Tags"><i data-i="tag"></i></a><a title="Contacts"><i data-i="users"></i></a><a title="Logs"><i data-i="term"></i></a><a title="Settings"><i data-i="sliders"></i></a></nav>
+      <div class="center">
+        <div class="pipe">
+          <div class="stage"><div class="l"><span class="st pending"><i></i></span>Pending</div><div class="n">7</div></div>
+          <div class="stage"><div class="l"><span class="st transcribing"><i></i></span>Transcribing</div><div class="n">1</div></div>
+          <div class="stage"><div class="l"><span class="st transcribed"><i></i></span>Transcribed</div><div class="n">4</div></div>
+          <div class="stage"><div class="l"><span class="st processing"><i></i></span>Processing</div><div class="n">1</div></div>
+          <div class="stage on"><div class="l"><span class="st done"><i></i></span>Done</div><div class="n">233</div></div>
+          <div class="stage err"><div class="l"><span class="st error"><i></i></span>Error</div><div class="n">2</div></div>
+        </div>
+        <div class="fbar">
+          <span class="fchip">status <b>done</b><i data-i="x"></i></span><span class="fchip">tag <b>borealis</b> OR <b>demo</b><i data-i="x"></i></span><span class="fchip"><i data-i="calendar"></i>Any date</span>
+          <span style="margin-left:auto" class="btn"><i data-i="scan"></i>Scan</span>
+        </div>
+        <div class="batch"><span class="chk on"></span><b>2 selected</b><button class="btn pri"><i data-i="mic"></i>Transcribe selected</button><span style="margin-left:auto;text-decoration:underline">Clear</span></div>
+        <div style="flex:1;overflow:auto"><table><thead><tr><th style="width:30px"></th><th>Recorded</th><th>Name</th><th>Dur.</th><th>Status</th><th>Tags</th></tr></thead><tbody id="listC"></tbody></table></div>
+      </div>
+      <aside class="drawer">
+        <div class="dh"><h3>Demo cliente Borealis</h3>
+          <div class="meta"><span class="mono">2026-12-18 11-15-02.mkv</span><span class="st done"><i></i>done</span></div>
+          <div style="display:flex;gap:6px;margin-top:10px"><button class="btn pri"><i data-i="sparkles"></i>Summarize</button><button class="btn"><i data-i="download"></i>MD</button><button class="btn" aria-label="More"><i data-i="more"></i></button></div>
+        </div>
+        <div class="wave" data-w="90" data-p=".35"></div>
+        <div class="pl"><button class="pbtn" aria-label="Play"><i data-i="play"></i></button><span class="mono dim">20:14 / 58:02</span></div>
+        <div class="dt"><button class="on">Summary</button><button>Transcript</button><button>Info</button><button>Tags &amp; people</button></div>
+        <div class="txt" data-sum></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ================= NOTES ================= -->
+<section class="wrap" id="n">
+  <div class="notes">
+    <h2>Cosa resta uguale in tutte e tre</h2>
+    <ul>
+      <li>Nessuna modifica al backend né alle API: cambiano solo pagine, componenti e stili del frontend.</li>
+      <li>Tutte le azioni di oggi restano: scan, ricerca, filtri stato/tag (gerarchia, AND/OR)/date, ordinamento, paginazione, selezione multipla + trascrizione batch, player, rinomina (suffisso), tag con autocompletamento e creazione, partecipanti, transcribe/summarize, export MD, delete audio/record con conferma.</li>
+      <li>Progetti (report, rigenerazione da selezione, documenti, contatti, note), Tags, Contacts, Calendar, Logs e Settings si rifanno con lo stesso linguaggio della direzione scelta.</li>
+    </ul>
+    <h2>Miglioramenti che faccio comunque</h2>
+    <ul>
+      <li><b>Token di colore unici</b> (light + dark progettati insieme) al posto dei colori fissi sparsi (blue-600, purple-600, gray-100…).</li>
+      <li><b>Componenti di base condivisi</b> (Button, Input, Select, Popover, Dialog, Tabs): oggi ogni pagina ricopia le stesse classi Tailwind.</li>
+      <li>Focus visibile da tastiera, etichette sui bottoni solo-icona, contrasto AA, <code>prefers-reduced-motion</code>.</li>
+      <li>Stati vuoti con un'azione suggerita, skeleton invece dello spinner a schermo vuoto.</li>
+      <li>Il dettaglio di una registrazione ottiene un URL proprio (<code>/recordings/:id</code>), così si può aprire da un link o tornare indietro col browser. È navigazione, non una nuova funzionalità: te lo segnalo comunque.</li>
+    </ul>
+    <h2>Da decidere</h2>
+    <ul>
+      <li>Quale direzione (o un mix: per esempio struttura di A + lista con estratto del riassunto di B + pipeline di C).</li>
+      <li>Lingua dell'interfaccia: oggi è inglese. Restiamo in inglese o passiamo all'italiano?</li>
+      <li>Tema scuro: oggi le variabili ci sono ma non c'è un selettore. Lo aggiungo (chiaro/scuro/sistema)?</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+const P={
+ audio:'<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
+ calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+ folder:'<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+ tag:'<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1"/>',
+ users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+ term:'<path d="m4 17 6-6-6-6M12 19h8"/>',
+ sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+ search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+ scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/>',
+ down:'<path d="m6 9 6 6 6-6"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>', dot:'<circle cx="12" cy="12" r="4"/>',
+ sparkles:'<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/><path d="M19 17v4M17 19h4"/>',
+ download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+ more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+ pencil:'<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+ file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/>',
+ info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+ mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
+ vol:'<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7"/>',
+ play:'F<path d="M7 4l13 8-13 8z"/>', pause:'F<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+};
+document.querySelectorAll('i[data-i]').forEach(el=>{
+  let p=P[el.dataset.i]||'';const f=p[0]==='F';if(f)p=p.slice(1);
+  el.outerHTML=`<svg class="ic${f?' fill':''}" viewBox="0 0 24 24" aria-hidden="true" style="${el.getAttribute('style')||''}">${p}</svg>`;
+});
+const icon=n=>{let p=P[n];const f=p[0]==='F';if(f)p=p.slice(1);return `<svg class="ic${f?' fill':''}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`};
+
+const S={pending:'Pending',transcribing:'Transcribing',transcribed:'Transcribed',processing:'Processing',done:'Done',error:'Error'};
+const days=[
+ ['Today · Sat 20 Dec',[
+  {t:'Sync settimanale team Platform',h:'10:02',d:'47:12',s:'processing',tags:['platform','weekly'],p:['MR','LB','GS'],x:'Summarizing…'},
+  {t:'Call con Acme – rinnovo contratto',h:'08:30',d:'32:05',s:'transcribing',pct:62,tags:['acme','sales'],p:['AK'],x:'Transcribing · chunk 5/8'}]],
+ ['Thu 18 Dec',[
+  {t:'1:1 con Luca',h:'16:00',d:'28:40',s:'done',tags:['1:1'],p:['LB'],x:'Luca vuole passare al progetto ingestion da gennaio; concordato un passaggio di consegne in due sprint e un affiancamento su on-call.'},
+  {t:'Demo cliente Borealis',h:'11:15',d:'58:02',s:'done',tags:['borealis','demo'],p:['MR','GS','AK'],x:'Cruscotto molto apprezzato. Richiesti export CSV e SSO (Azure AD) entro fine Q1; dubbi sui tempi di caricamento con più di 50 siti.',sel:1},
+  {t:'2026-12-18 09-00-03',h:'09:00',d:'12:31',s:'pending',tags:[],p:[],x:'Waiting for the nightly transcription (04:00).'}]],
+ ['Wed 17 Dec',[
+  {t:'Retro sprint 42',h:'15:00',d:'41:10',s:'done',tags:['platform','retro'],p:['MR','LB','GS','AK'],x:'Troppe interruzioni dal supporto: si prova una rotazione settimanale. Le review dei PR restano il collo di bottiglia.'},
+  {t:'Call fornitore hosting',h:'11:30',d:'19:48',s:'error',tags:['vendor'],p:[],x:'STT error: connection refused (parakeet). Retry from the detail.'},
+  {t:'Allineamento budget 2027',h:'09:15',d:'36:22',s:'transcribed',tags:['budget'],p:['GS'],x:'Transcribed — waiting for the summarizer (next run in 12 min).'}]]
+];
+const st=(s,pct)=>`<span class="st ${s}"><i></i>${S[s]}${pct?` <span class="prog"><b style="width:${pct}%"></b></span> ${pct}%`:''}</span>`;
+
+document.getElementById('listA').innerHTML=days.map(([d,its])=>`<div class="day"><span>${d}</span><span>${its.length}</span></div>`+its.map(r=>`
+ <div class="row${r.sel?' sel':''}"><span class="chk"></span>
+  <div style="min-width:0"><div class="t">${r.t}</div><div class="m"><span>${r.h}</span><span>${r.d}</span>${st(r.s,r.pct)}</div></div>
+  <div style="display:flex;gap:4px">${r.tags.map(t=>`<span class="tg">${t}</span>`).join('')}</div></div>`).join('')).join('');
+
+document.getElementById('listB').innerHTML=days.map(([d,its])=>`<div class="day">${d}</div>`+its.map(r=>`
+ <div class="it${r.sel?' sel':''}"><div class="r1"><span class="t">${r.t}</span><span class="tm">${r.h} · ${r.d}</span></div>
+  <div class="ex">${r.x}</div>
+  <div class="r3">${r.s!=='done'?st(r.s,r.pct):''}${r.tags.map(t=>`<span class="tg">#${t}</span>`).join('')}${r.p.length?`<span style="margin-left:auto">${r.p.length} people</span>`:''}</div></div>`).join('')).join('');
+
+const flat=days.flatMap(([d,its])=>its.map(r=>({...r,d0:d})));
+document.getElementById('listC').innerHTML=flat.map((r,i)=>`<tr class="${r.sel?'sel':''}"><td><span class="chk${i>3&&i<6?' on':''}"></span></td>
+ <td class="mono dim">${r.d0.split('·').pop().trim()} ${r.h}</td><td class="tt">${r.t}</td><td class="mono dim">${r.d}</td><td>${st(r.s,r.pct)}</td>
+ <td>${r.tags.map(t=>`<span class="tg">${t}</span>`).join('')}</td></tr>`).join('');
+
+const sum=`<h4>Key points</h4><ul><li>The dashboard landed well, especially the per-site view.</li><li>They asked for <b>CSV export</b> and <b>SSO (Azure AD)</b> by end of Q1.</li><li>Concern about load times with more than 50 sites.</li></ul>
+<h4>Action items</h4><ul><li>Marco — SSO estimate by Friday</li><li>Giulia — load test with the customer's dataset</li></ul>
+<h4>Decisions</h4><ul><li>Pilot extended to 3 locations from February.</li></ul>`;
+document.querySelectorAll('[data-sum]').forEach(e=>e.innerHTML=sum);
+
+document.querySelectorAll('[data-w]').forEach(w=>{const n=+w.dataset.w,p=+w.dataset.p;let h='';for(let i=0;i<n;i++){const v=20+Math.abs(Math.sin(i*1.7)*Math.cos(i*.37))*80;h+=`<i class="${i/n<p?'p':''}" style="height:${v}%"></i>`}w.innerHTML=h});
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('.wrap').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
+});
+</script>
+</body>
+</html>

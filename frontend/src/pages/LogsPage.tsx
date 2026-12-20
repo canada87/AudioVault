@@ -1,85 +1,94 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Trash2, Pause, Play, ChevronDown } from 'lucide-react';
+import { Loader2, Trash2, Check, ChevronDown, Terminal } from 'lucide-react';
 import { fetchLogs, clearLogs, type LogEntry } from '../api/logs';
+import { Button, PageHeader, Segmented } from '../components/ui';
 
 const LEVELS = ['all', 'info', 'warn', 'error', 'fatal'] as const;
 type LevelFilter = (typeof LEVELS)[number];
 
 const LEVEL_COLORS: Record<string, string> = {
-  trace: 'text-gray-400',
-  debug: 'text-gray-500',
-  info: 'text-blue-600',
-  warn: 'text-yellow-600',
-  error: 'text-red-600',
-  fatal: 'text-red-800 font-bold',
+  trace: 'text-stone-500',
+  debug: 'text-stone-400',
+  info: 'text-sky-300',
+  warn: 'text-amber-300',
+  error: 'text-red-300',
+  fatal: 'text-red-300 font-bold',
 };
 
 const LEVEL_BG: Record<string, string> = {
-  trace: 'bg-gray-100',
-  debug: 'bg-gray-100',
-  info: 'bg-blue-50',
-  warn: 'bg-yellow-50',
-  error: 'bg-red-50',
-  fatal: 'bg-red-100',
+  warn: 'bg-amber-950/60',
+  error: 'bg-red-950/60',
+  fatal: 'bg-red-950',
 };
 
+const KNOWN_KEYS = ['id', 'level', 'levelLabel', 'msg', 'time', 'pid', 'hostname', 'reqId', 'req', 'res', 'responseTime'];
+
 function formatTime(ts: number): string {
-  const d = new Date(ts);
-  return d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function formatDate(ts: number): string {
-  const d = new Date(ts);
-  return d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+  return new Date(ts).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
 }
 
 function LogRow({ entry, expanded, onToggle }: { entry: LogEntry; expanded: boolean; onToggle: () => void }): React.ReactElement {
-  const levelColor = LEVEL_COLORS[entry.levelLabel] ?? 'text-foreground';
+  const levelColor = LEVEL_COLORS[entry.levelLabel] ?? 'text-stone-300';
   const bg = LEVEL_BG[entry.levelLabel] ?? '';
-
-  // Build extra details (excluding known fields)
-  const extraKeys = Object.keys(entry).filter(
-    (k) => !['id', 'level', 'levelLabel', 'msg', 'time', 'pid', 'hostname', 'reqId', 'req', 'res', 'responseTime'].includes(k),
-  );
+  const extraKeys = Object.keys(entry).filter((k) => !KNOWN_KEYS.includes(k));
   const hasExtra = extraKeys.length > 0;
 
-  return (
-    <div className={`border-b border-border ${bg}`}>
-      <div
-        className="flex items-start gap-2 px-3 py-1.5 cursor-pointer hover:bg-accent/30 transition-colors"
-        onClick={onToggle}
-      >
-        <span className="text-xs text-muted-foreground w-10 shrink-0 tabular-nums">
-          {formatDate(entry.time)}
-        </span>
-        <span className="text-xs text-muted-foreground w-16 shrink-0 tabular-nums">
-          {formatTime(entry.time)}
-        </span>
-        <span className={`text-xs font-semibold uppercase w-12 shrink-0 ${levelColor}`}>
-          {entry.levelLabel}
-        </span>
-        <span className="text-xs text-foreground flex-1 font-mono break-all whitespace-pre-wrap">
-          {entry.msg || '(no message)'}
-        </span>
+  const line = (
+    <>
+      <span className="text-stone-500 tabular-nums whitespace-nowrap">
+        {formatDate(entry.time)} {formatTime(entry.time)}
+      </span>
+      <span className={`font-semibold uppercase ${levelColor}`}>{entry.levelLabel}</span>
+      <span className="break-all whitespace-pre-wrap text-stone-200">{entry.msg || '(no message)'}</span>
+      <span className="w-3">
         {hasExtra && (
-          <ChevronDown
-            className={`w-3 h-3 shrink-0 text-muted-foreground transition-transform ${expanded ? 'rotate-180' : ''}`}
-          />
+          <ChevronDown className={`w-3 h-3 mt-0.5 text-stone-500 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
         )}
-      </div>
+      </span>
+    </>
+  );
+  const grid = 'grid grid-cols-[124px_48px_1fr_12px] gap-3 px-4 py-1.5 text-left w-full';
+
+  return (
+    <div className={`border-b border-stone-800 ${bg}`}>
+      {hasExtra ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onToggle}
+          className={`${grid} cursor-pointer hover:bg-white/5 transition-colors focus-visible:ring-inset focus-visible:ring-offset-0`}
+        >
+          {line}
+        </button>
+      ) : (
+        <div className={grid}>{line}</div>
+      )}
       {expanded && hasExtra && (
-        <div className="px-3 pb-2 pl-[10.5rem]">
-          <pre className="text-xs font-mono text-muted-foreground bg-background rounded p-2 overflow-x-auto max-h-48">
-            {JSON.stringify(
-              Object.fromEntries(extraKeys.map((k) => [k, entry[k]])),
-              null,
-              2,
-            )}
-          </pre>
-        </div>
+        <pre className="ml-[212px] mr-4 mb-2 p-2 rounded-md bg-black/30 text-stone-400 overflow-x-auto max-h-48">
+          {JSON.stringify(Object.fromEntries(extraKeys.map((k) => [k, entry[k]])), null, 2)}
+        </pre>
       )}
     </div>
+  );
+}
+
+function Toggle({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title: string }): React.ReactElement {
+  return (
+    <Button
+      size="sm"
+      aria-pressed={on}
+      title={title}
+      onClick={onClick}
+      icon={on ? Check : undefined}
+      className={on ? '' : 'text-muted-foreground'}
+    >
+      {children}
+    </Button>
   );
 }
 
@@ -91,7 +100,7 @@ export default function LogsPage(): React.ReactElement {
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['logs', level],
     queryFn: () =>
       fetchLogs({
@@ -119,7 +128,7 @@ export default function LogsPage(): React.ReactElement {
   // Reverse so oldest is at top (entries come newest-first from API)
   const sorted = [...entries].reverse();
 
-  const toggleExpand = (id: number) => {
+  const toggleExpand = (id: number): void => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -128,116 +137,97 @@ export default function LogsPage(): React.ReactElement {
     });
   };
 
-  // Count by level
   const errorCount = entries.filter((e) => e.level >= 50).length;
   const warnCount = entries.filter((e) => e.level >= 40 && e.level < 50).length;
 
+  const levelOptions: { value: LevelFilter; label: React.ReactNode }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'info', label: 'Info' },
+    { value: 'warn', label: warnCount > 0 ? <>Warn · <span className="text-amber-700">{warnCount}</span></> : 'Warn' },
+    { value: 'error', label: errorCount > 0 ? <>Error · <span className="text-destructive">{errorCount}</span></> : 'Error' },
+    { value: 'fatal', label: 'Fatal' },
+  ];
+
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-border bg-card shrink-0">
-        <div className="flex items-center gap-4">
-          <h1 className="text-2xl font-bold text-foreground">Logs</h1>
-          <span className="text-xs text-muted-foreground">
-            {data?.total ?? 0} in buffer
+    <div className="flex flex-col h-full min-h-0">
+      <PageHeader
+        title="Logs"
+        subtitle={
+          <span className="inline-flex items-center gap-1.5">
+            {autoRefresh ? (
+              <>
+                <span className="relative flex w-2 h-2" aria-hidden>
+                  <span className="absolute inset-0 rounded-full bg-success opacity-60 animate-ping" />
+                  <span className="relative w-2 h-2 rounded-full bg-success" />
+                </span>
+                <span className="text-success font-medium">Live</span>
+              </>
+            ) : (
+              <>
+                <span className="w-2 h-2 rounded-full bg-faint" aria-hidden />
+                <span>Paused</span>
+              </>
+            )}
+            <span>· {data?.total ?? 0} in buffer · {sorted.length} shown</span>
           </span>
-          {errorCount > 0 && (
-            <span className="text-xs font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-              {errorCount} error{errorCount !== 1 ? 's' : ''}
-            </span>
-          )}
-          {warnCount > 0 && (
-            <span className="text-xs font-semibold text-yellow-600 bg-yellow-50 px-2 py-0.5 rounded-full">
-              {warnCount} warn{warnCount !== 1 ? 's' : ''}
-            </span>
-          )}
+        }
+        actions={
+          <>
+            <Segmented label="Log level" value={level} options={levelOptions} onChange={setLevel} />
+            <Toggle on={autoRefresh} onClick={() => setAutoRefresh((v) => !v)} title={autoRefresh ? 'Pause auto-refresh' : 'Resume auto-refresh (every 3s)'}>
+              Auto-refresh
+            </Toggle>
+            <Toggle on={autoScroll} onClick={() => setAutoScroll((v) => !v)} title="Keep the newest line in view">
+              Follow
+            </Toggle>
+            <Button
+              size="sm"
+              variant="danger-ghost"
+              icon={Trash2}
+              loading={clearMutation.isPending}
+              onClick={() => clearMutation.mutate()}
+              title="Clear all logs"
+            >
+              Clear
+            </Button>
+          </>
+        }
+      />
+
+      {clearMutation.isError && (
+        <p role="alert" className="mx-8 mb-2 text-sm text-destructive">
+          Could not clear logs: {clearMutation.error instanceof Error ? clearMutation.error.message : 'unknown error'}
+        </p>
+      )}
+
+      <div className="flex-1 min-h-0 mx-8 mb-6 flex flex-col rounded-xl overflow-hidden bg-stone-900 text-stone-200 font-mono text-xs">
+        <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-stone-800 font-sans text-[12.5px] text-stone-400 shrink-0">
+          <Terminal className="w-4 h-4" aria-hidden />
+          <span>Newest at the bottom · click a line for details</span>
+          <span className="ml-auto">Max 2000 entries / 24h retention</span>
         </div>
-
-        <div className="flex items-center gap-2">
-          {/* Level filter */}
-          <div className="flex rounded-md border border-border overflow-hidden">
-            {LEVELS.map((l) => (
-              <button
-                key={l}
-                onClick={() => setLevel(l)}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                  level === l
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-background text-muted-foreground hover:bg-accent'
-                }`}
-              >
-                {l.charAt(0).toUpperCase() + l.slice(1)}
-              </button>
-            ))}
-          </div>
-
-          {/* Auto-scroll toggle */}
-          <button
-            onClick={() => setAutoScroll((v) => !v)}
-            title={autoScroll ? 'Auto-scroll ON' : 'Auto-scroll OFF'}
-            className={`p-1.5 rounded-md border transition-colors ${
-              autoScroll
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-border text-muted-foreground hover:bg-accent'
-            }`}
-          >
-            <ChevronDown className="w-4 h-4" />
-          </button>
-
-          {/* Pause/resume */}
-          <button
-            onClick={() => setAutoRefresh((v) => !v)}
-            title={autoRefresh ? 'Pause auto-refresh' : 'Resume auto-refresh'}
-            className={`p-1.5 rounded-md border transition-colors ${
-              autoRefresh
-                ? 'border-green-500 bg-green-50 text-green-600'
-                : 'border-border text-muted-foreground hover:bg-accent'
-            }`}
-          >
-            {autoRefresh ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-          </button>
-
-          {/* Clear logs */}
-          <button
-            onClick={() => void clearMutation.mutate()}
-            disabled={clearMutation.isPending}
-            title="Clear all logs"
-            className="p-1.5 rounded-md border border-border text-muted-foreground hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Log entries */}
-      <div ref={scrollRef} className="flex-1 overflow-auto bg-background">
-        {isLoading ? (
-          <div className="flex items-center justify-center h-40">
-            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : sorted.length === 0 ? (
-          <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
-            No log entries
-          </div>
-        ) : (
-          <div className="font-mono text-sm">
-            {sorted.map((entry) => (
+        <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto">
+          {isLoading ? (
+            <div className="flex items-center justify-center h-40">
+              <Loader2 className="w-6 h-6 animate-spin text-stone-500" aria-label="Loading" />
+            </div>
+          ) : isError ? (
+            <p role="alert" className="p-4 font-sans text-sm text-red-300">
+              Could not load logs: {error instanceof Error ? error.message : 'unknown error'}
+            </p>
+          ) : sorted.length === 0 ? (
+            <div className="flex items-center justify-center h-40 font-sans text-sm text-stone-400">No log entries</div>
+          ) : (
+            sorted.map((entry) => (
               <LogRow
                 key={entry.id}
                 entry={entry}
                 expanded={expandedIds.has(entry.id)}
                 onToggle={() => toggleExpand(entry.id)}
               />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Footer status bar */}
-      <div className="flex items-center gap-4 px-4 py-1.5 border-t border-border bg-card text-xs text-muted-foreground shrink-0">
-        <span>Max 2000 entries / 24h retention</span>
-        <span>{autoRefresh ? 'Refreshing every 3s' : 'Paused'}</span>
-        <span>{sorted.length} entries shown</span>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );

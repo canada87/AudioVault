@@ -1,448 +1,436 @@
-import React, { useState, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Search, Plus, Trash2, Pencil, Check, X, ChevronDown, ChevronRight, FolderTree } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderPlus, Loader2, Pencil, Plus, Search, Tags, Trash2 } from 'lucide-react';
 import { fetchTags, createTag, patchTag, deleteTag } from '../api/tags';
 import type { TagWithCount } from '../api/tags';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { Button, Card, EmptyState, IconButton } from '../components/ui';
+import { familyStyle } from '../components/tagColors';
+import { buildTagTree } from '../lib/tags';
+import type { TagFolder } from '../lib/tags';
+import NameInput from '../components/tags/NameInput';
+import TagRow from '../components/tags/TagRow';
+import type { MoveTarget } from '../components/tags/TagRow';
 
-interface TagNode extends TagWithCount {
-  children: TagNode[];
-}
+const UNFILED_STYLE = { '--c': '#a8a29e' } as React.CSSProperties;
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function buildTree(tags: TagWithCount[]): TagNode[] {
-  const byId = new Map<number, TagNode>();
-  tags.forEach((t) => byId.set(t.id, { ...t, children: [] }));
-
-  const roots: TagNode[] = [];
-  for (const node of byId.values()) {
-    if (node.parent_id != null && byId.has(node.parent_id)) {
-      byId.get(node.parent_id)!.children.push(node);
-    } else {
-      // Root, or orphaned (parent not in list) — treat as root
-      roots.push(node);
-    }
-  }
-
-  const sortByName = (nodes: TagNode[]): void => {
-    nodes.sort((a, b) => a.name.localeCompare(b.name));
-    nodes.forEach((n) => sortByName(n.children));
-  };
-  sortByName(roots);
-  return roots;
-}
-
-function filterTree(nodes: TagNode[], q: string): TagNode[] {
-  if (!q) return nodes;
-  const out: TagNode[] = [];
-  for (const node of nodes) {
-    const selfMatch = node.name.includes(q);
-    const filteredChildren = filterTree(node.children, q);
-    if (selfMatch || filteredChildren.length > 0) {
-      out.push({ ...node, children: filteredChildren });
-    }
-  }
-  return out;
-}
+type DropState = { target: number | null; problem: string | null };
 
 export default function TagsPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [newTagName, setNewTagName] = useState('');
-  const [newTagParent, setNewTagParent] = useState<number | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editingValue, setEditingValue] = useState('');
-  const [reparentingId, setReparentingId] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A folder id, 'unfiled', or null (= first folder).
+  const [selected, setSelected] = useState<number | 'unfiled' | null>(null);
+  // Root tags shown as folders even with no children: new folders, and folders the user just emptied.
+  const [kept, setKept] = useState<Set<number>>(new Set());
+  const [renamingFolder, setRenamingFolder] = useState<number | null>(null);
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<TagWithCount | null>(null);
-  // Parents start collapsed; this tracks the ones the user has expanded.
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [drop, setDrop] = useState<DropState | null>(null);
 
-  const { data: allTags = [], isLoading } = useQuery({
-    queryKey: ['tags'],
-    queryFn: fetchTags,
-  });
+  const { data: allTags = [], isLoading } = useQuery({ queryKey: ['tags'], queryFn: fetchTags });
 
   const invalidate = (): void => {
     void queryClient.invalidateQueries({ queryKey: ['tags'] });
     void queryClient.invalidateQueries({ queryKey: ['records'] });
   };
+  const keep = (id: number): void => setKept((prev) => new Set(prev).add(id));
 
-  const createMutation = useMutation({
-    mutationFn: ({ name, parentId }: { name: string; parentId: number | null }) => createTag(name, parentId),
-    onSuccess: () => {
-      setNewTagName('');
-      setNewTagParent(null);
-      setError(null);
-      invalidate();
+  const tree = useMemo(() => buildTagTree(allTags), [allTags]);
+  const folders = useMemo<TagFolder[]>(() => {
+    const extra = tree.loose.filter((t) => kept.has(t.id)).map((tag) => ({ tag, children: [] }));
+    return [...tree.folders, ...extra].sort((a, b) => a.tag.name.localeCompare(b.tag.name));
+  }, [tree, kept]);
+  const loose = useMemo(() => tree.loose.filter((t) => !kept.has(t.id)), [tree, kept]);
+
+  // Search: a folder stays if its name or one of its tags matches (all its tags when the folder matches).
+  const q = search.trim().toLowerCase();
+  const matches = (t: TagWithCount): boolean => t.name.toLowerCase().includes(q);
+  const shownFolders = q
+    ? folders.flatMap((f) => {
+        if (matches(f.tag)) return [f];
+        const children = f.children.filter(matches);
+        return children.length ? [{ ...f, children }] : [];
+      })
+    : folders;
+  const shownLoose = q ? loose.filter(matches) : loose;
+
+  const folder = selected === 'unfiled' ? undefined : shownFolders.find((f) => f.tag.id === selected) ?? shownFolders[0];
+
+  const hasChildren = (id: number): boolean => allTags.some((t) => t.parent_id === id);
+
+  /** Why a tag can't go under targetId (null = Unfiled), or null if it can. Same rule as the backend. */
+  const moveProblem = (tagId: number, targetId: number | null): string | null => {
+    const tag = tree.byId.get(tagId);
+    if (!tag) return 'This tag no longer exists';
+    if (targetId === tagId) return "A tag can't go inside itself";
+    if ((tag.parent_id ?? null) === targetId) return 'Already here';
+    if (targetId !== null && hasChildren(tagId)) return "It has tags inside: a folder can't go in another folder";
+    return null;
+  };
+
+  const moveTag = async (id: number, parentId: number | null): Promise<void> => {
+    const from = tree.byId.get(id)?.parent_id;
+    if (from != null) keep(from); // don't let the source folder vanish when its last tag leaves
+    await patchTag(id, { parent_id: parentId });
+    invalidate();
+  };
+  const renameTag = async (id: number, name: string): Promise<void> => {
+    await patchTag(id, { name });
+    invalidate();
+  };
+  const addTag = async (name: string, parentId: number | null): Promise<void> => {
+    await createTag(name, parentId);
+    invalidate();
+  };
+
+  const moveTargets = (tag: TagWithCount): MoveTarget[] => [
+    ...folders
+      .filter((f) => f.tag.id !== tag.id && f.tag.id !== tag.parent_id)
+      .map((f) => ({ id: f.tag.id, name: f.tag.name, dotStyle: familyStyle(f.tag) })),
+    ...(tag.parent_id != null ? [{ id: null, name: 'Unfiled', dotStyle: UNFILED_STYLE }] : []),
+  ];
+
+  // --- drag and drop (HTML5); "Move to…" is the keyboard alternative ---
+  const startDrag = (id: number) => (e: React.DragEvent): void => {
+    e.dataTransfer.setData('text/plain', String(id));
+    e.dataTransfer.effectAllowed = 'move';
+    setDragId(id);
+    setPageError(null);
+  };
+  const endDrag = (): void => {
+    setDragId(null);
+    setDrop(null);
+  };
+  const dropHandlers = (targetId: number | null): React.HTMLAttributes<HTMLElement> => ({
+    onDragOver: (e) => {
+      if (dragId === null) return;
+      const problem = moveProblem(dragId, targetId);
+      if (!problem) e.preventDefault();
+      if (drop?.target !== targetId || drop.problem !== problem) setDrop({ target: targetId, problem });
     },
-    onError: (e: Error) => setError(e.message),
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null);
+    },
+    onDrop: (e) => {
+      e.preventDefault();
+      const id = dragId;
+      endDrag();
+      if (id === null || moveProblem(id, targetId)) return;
+      moveTag(id, targetId).catch((err: Error) => setPageError(err.message));
+    },
   });
 
-  const renameMutation = useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) => patchTag(id, { name }),
-    onSuccess: () => {
-      setEditingId(null);
-      setEditingValue('');
-      setError(null);
-      invalidate();
-    },
-    onError: (e: Error) => setError(e.message),
+  const rowProps = (tag: TagWithCount) => ({
+    tag,
+    targets: moveTargets(tag),
+    onRename: (name: string) => renameTag(tag.id, name),
+    onMove: (parentId: number | null) => moveTag(tag.id, parentId),
+    onDelete: () => setConfirmDelete(tag),
+    onDragStart: startDrag(tag.id),
+    onDragEnd: endDrag,
   });
 
-  const reparentMutation = useMutation({
-    mutationFn: ({ id, parent_id }: { id: number; parent_id: number | null }) =>
-      patchTag(id, { parent_id }),
-    onSuccess: () => {
-      setReparentingId(null);
-      setError(null);
-      invalidate();
-    },
-    onError: (e: Error) => setError(e.message),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => deleteTag(id),
-    onSuccess: () => {
-      setError(null);
-      invalidate();
-    },
-    onError: (e: Error) => setError(e.message),
-  });
-
-  const tree = useMemo(() => {
-    const full = buildTree(allTags);
-    return filterTree(full, search.trim().toLowerCase());
-  }, [allTags, search]);
-
-  // Root tags = tags that have no parent AND no children would cause depth > 2.
-  // Any tag can be a root; only root tags (parent_id === null) may be chosen as parents of other tags.
-  const rootTags = useMemo(
-    () => allTags.filter((t) => t.parent_id == null).sort((a, b) => a.name.localeCompare(b.name)),
-    [allTags],
-  );
-
-  // For the parent dropdown when editing a tag, we must exclude:
-  // - the tag itself
-  // - any tag that already has children (they are roots-with-kids; choosing them as parent
-  //   would be fine depth-wise *except* our rule says parent must be a root with no parent,
-  //   which any root satisfies. But a tag with children can still be a parent for this tag.
-  // Reformulation: parent candidate must have parent_id === null (i.e., be a root). That's it.
-  // (A root "with children" is still a valid parent for other tags.)
-  // We also exclude: the tag itself, and any tag that has its own children (because if THIS tag
-  // had children, the server would reject — but the check is that THIS tag has no children,
-  // not the candidate parent.)
-  const eligibleParentsFor = (tagId: number): TagWithCount[] => {
-    const hasChildren = allTags.some((t) => t.parent_id === tagId);
-    if (hasChildren) return []; // This tag cannot be moved under anyone
-    return rootTags.filter((t) => t.id !== tagId);
+  const runDelete = (tag: TagWithCount): void => {
+    setConfirmDelete(null);
+    setPageError(null);
+    if (tag.parent_id != null) keep(tag.parent_id);
+    deleteTag(tag.id)
+      .then(invalidate)
+      .catch((e: Error) => setPageError(e.message));
   };
 
-  const handleCreate = (): void => {
-    const name = newTagName.trim();
-    if (!name) return;
-    createMutation.mutate({ name, parentId: newTagParent });
+  const deleteText = (tag: TagWithCount): string => {
+    const kids = allTags.filter((t) => t.parent_id === tag.id).length;
+    const parts: string[] = [];
+    if (tag.record_count > 0) parts.push(`"${tag.name}" will be removed from the ${plural(tag.record_count, 'recording')} that have it.`);
+    if (kids > 0) parts.push(`Its ${plural(kids, 'tag')} are not deleted: they move to Unfiled and keep their recordings.`);
+    parts.push('This cannot be undone.');
+    return parts.join(' ');
   };
 
-  const startEditing = (tag: TagWithCount): void => {
-    setEditingId(tag.id);
-    setEditingValue(tag.name);
-    setReparentingId(null);
-    setError(null);
-  };
-
-  const cancelEditing = (): void => {
-    setEditingId(null);
-    setEditingValue('');
-    setError(null);
-  };
-
-  const commitEditing = (id: number): void => {
-    const name = editingValue.trim();
-    if (!name) return;
-    renameMutation.mutate({ id, name });
-  };
-
-  const startReparenting = (tag: TagWithCount): void => {
-    setReparentingId(tag.id);
-    setEditingId(null);
-    setError(null);
-  };
-
-  const toggleCollapse = (id: number): void => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const renderNode = (node: TagNode, depth: number): React.ReactElement => {
-    const isEditing = editingId === node.id;
-    const isReparenting = reparentingId === node.id;
-    const isBusy =
-      (renameMutation.isPending && renameMutation.variables?.id === node.id) ||
-      (reparentMutation.isPending && reparentMutation.variables?.id === node.id) ||
-      (deleteMutation.isPending && deleteMutation.variables === node.id);
-    const hasChildren = node.children.length > 0;
-    // While searching, show everything so matching children aren't hidden.
-    const isCollapsed = !search.trim() && !expanded.has(node.id);
-    const parents = eligibleParentsFor(node.id);
-
+  // --- left pane item (a folder or Unfiled), also a drop target ---
+  const folderItem = (opts: {
+    key: string;
+    targetId: number | null;
+    name: string;
+    sub: string;
+    count: number;
+    countTitle: string;
+    dotStyle: React.CSSProperties;
+    active: boolean;
+    onSelect: () => void;
+    dragTagId?: number;
+  }): React.ReactElement => {
+    const d = drop && drop.target === opts.targetId ? drop : null;
     return (
-      <React.Fragment key={node.id}>
-        <li
-          className="flex items-center gap-2 px-4 py-2 hover:bg-accent/30 transition-colors"
-          style={{ paddingLeft: `${1 + depth * 1.5}rem` }}
+      <li key={opts.key} {...dropHandlers(opts.targetId)}>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-current={opts.active ? 'true' : undefined}
+          draggable={opts.dragTagId !== undefined}
+          onDragStart={opts.dragTagId !== undefined ? startDrag(opts.dragTagId) : undefined}
+          onDragEnd={endDrag}
+          onClick={opts.onSelect}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              opts.onSelect();
+            }
+          }}
+          className={`flex items-center gap-2.5 px-3.5 py-2 mx-2 rounded-[9px] cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            d && !d.problem
+              ? 'ring-2 ring-primary bg-primary-soft'
+              : d
+                ? 'ring-2 ring-destructive/50'
+                : opts.active
+                  ? 'bg-card shadow-[0_0_0_1px_hsl(var(--border))]'
+                  : 'hover:bg-muted'
+          }`}
         >
-          {/* Collapse chevron / spacer */}
-          {hasChildren ? (
-            <button
-              type="button"
-              onClick={() => toggleCollapse(node.id)}
-              className="p-0.5 rounded hover:bg-accent text-muted-foreground transition-colors"
-              aria-label={isCollapsed ? 'Expand' : 'Collapse'}
-            >
-              {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-          ) : (
-            <span className="w-[1.375rem] inline-block" />
-          )}
-
-          <div className="flex-1 min-w-0">
-            {isEditing ? (
-              <input
-                type="text"
-                autoFocus
-                value={editingValue}
-                onChange={(e) => setEditingValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitEditing(node.id);
-                  if (e.key === 'Escape') cancelEditing();
-                }}
-                className="w-full px-2 py-1 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            ) : isReparenting ? (
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-foreground">{node.name}</span>
-                <span className="text-xs text-muted-foreground">move under:</span>
-                <select
-                  autoFocus
-                  defaultValue={node.parent_id ?? ''}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    const parent_id = v === '' ? null : parseInt(v, 10);
-                    reparentMutation.mutate({ id: node.id, parent_id });
-                  }}
-                  className="px-2 py-1 text-xs rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                >
-                  <option value="">— (root)</option>
-                  {parents.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setReparentingId(null)}
-                  className="p-1 rounded-md text-muted-foreground hover:bg-accent transition-colors"
-                  aria-label="Cancel"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => startEditing(node)}
-                className="text-sm font-medium text-foreground hover:text-primary text-left truncate max-w-full"
-              >
-                {node.name}
-              </button>
-            )}
-          </div>
-
-          <span className="text-xs text-muted-foreground whitespace-nowrap">
-            {node.record_count} {node.record_count === 1 ? 'record' : 'records'}
+          <span className="folder-dot !w-3 !h-3" style={opts.dotStyle} aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-foreground">{opts.name}</span>
+            <span className={`block text-xs ${d ? (d.problem ? 'text-destructive' : 'text-primary') : 'text-muted-foreground'}`}>
+              {d ? d.problem ?? 'Drop to move here' : opts.sub}
+            </span>
           </span>
-
-          <div className="flex items-center gap-0.5">
-            {isEditing ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => commitEditing(node.id)}
-                  disabled={!editingValue.trim() || isBusy}
-                  className="p-1.5 rounded-md text-green-600 hover:bg-green-500/10 disabled:opacity-50 transition-colors"
-                  aria-label="Save"
-                >
-                  {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={cancelEditing}
-                  className="p-1.5 rounded-md text-muted-foreground hover:bg-accent transition-colors"
-                  aria-label="Cancel"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </>
-            ) : !isReparenting ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => startEditing(node)}
-                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                  aria-label={`Rename ${node.name}`}
-                  title="Rename"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startReparenting(node)}
-                  disabled={isBusy}
-                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-50 transition-colors"
-                  aria-label={`Move ${node.name}`}
-                  title={hasChildren ? 'This tag has children and cannot be moved' : 'Change parent'}
-                >
-                  <FolderTree className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(node)}
-                  disabled={isBusy}
-                  className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
-                  aria-label={`Delete ${node.name}`}
-                  title="Delete"
-                >
-                  {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                </button>
-              </>
-            ) : null}
-          </div>
-        </li>
-        {hasChildren && !isCollapsed && node.children.map((c) => renderNode(c, depth + 1))}
-      </React.Fragment>
+          <span className="text-xs text-muted-foreground" title={opts.countTitle}>
+            {opts.count}
+          </span>
+        </div>
+      </li>
     );
   };
 
-  return (
-    <div className="p-6 max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Tags</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Manage tags used to organise your recordings. Hierarchy supports up to 2 levels. {allTags.length} total.
-        </p>
-      </div>
+  const total = (f: TagFolder): number => f.tag.record_count + f.children.reduce((n, c) => n + c.record_count, 0);
+  const unfiledActive = !folder;
+  const errorBanner = pageError && (
+    <p role="alert" className="mx-8 mb-3 px-3 py-2 rounded-lg bg-destructive/10 text-sm text-destructive">
+      {pageError}
+    </p>
+  );
 
-      {/* Create + search */}
-      <div className="bg-card rounded-lg border border-border p-4 space-y-3">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+  return (
+    <div className="h-full flex min-h-0">
+      {/* Left: folders */}
+      <aside className="w-[300px] shrink-0 border-r border-border bg-background flex flex-col min-h-0">
+        <div className="px-5 pt-6 pb-3">
+          <h1 className="font-serif text-[26px] font-medium leading-tight text-foreground">Tags</h1>
+          <p className="text-[13px] text-muted-foreground">
+            {plural(folders.length, 'folder')} · {plural(allTags.length, 'tag')}
+          </p>
+        </div>
+        <div className="px-3.5 pb-2.5">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint" aria-hidden />
             <input
-              type="text"
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tags..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="Find a tag"
+              aria-label="Find a tag"
+              className="w-full h-9 pl-9 pr-3 text-[13.5px] rounded-lg border border-input bg-card placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
         </div>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={newTagName}
-            onChange={(e) => { setNewTagName(e.target.value); setError(null); }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleCreate();
-            }}
-            placeholder="New tag name..."
-            className="flex-1 px-3 py-2 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <select
-            value={newTagParent ?? ''}
-            onChange={(e) => {
-              const v = e.target.value;
-              setNewTagParent(v === '' ? null : parseInt(v, 10));
-            }}
-            className="px-3 py-2 text-sm rounded-md border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-            title="Parent (optional)"
-          >
-            <option value="">— No parent —</option>
-            {rootTags.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={handleCreate}
-            disabled={!newTagName.trim() || createMutation.isPending}
-            className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-          >
-            {createMutation.isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+        <div className="flex-1 min-h-0 overflow-auto pb-3">
+          {isLoading ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" aria-label="Loading tags" />
+            </div>
+          ) : (
+            <ul className="space-y-0.5">
+              {shownFolders.map((f) =>
+                folderItem({
+                  key: String(f.tag.id),
+                  targetId: f.tag.id,
+                  name: f.tag.name,
+                  sub: plural(f.children.length, 'tag'),
+                  count: total(f),
+                  countTitle: 'Uses of this folder and its tags',
+                  dotStyle: familyStyle(f.tag),
+                  active: folder?.tag.id === f.tag.id,
+                  onSelect: () => {
+                    setSelected(f.tag.id);
+                    keep(f.tag.id);
+                  },
+                  dragTagId: f.tag.id,
+                }),
+              )}
+              {folderItem({
+                key: 'unfiled',
+                targetId: null,
+                name: 'Unfiled',
+                sub: 'Tags with no folder',
+                count: shownLoose.length,
+                countTitle: 'Tags with no folder',
+                dotStyle: UNFILED_STYLE,
+                active: unfiledActive,
+                onSelect: () => setSelected('unfiled'),
+              })}
+            </ul>
+          )}
+          <div className="px-3.5 pt-3">
+            {creatingFolder ? (
+              <NameInput
+                label="New folder name"
+                placeholder="Folder name"
+                autoFocus
+                onSubmit={async (name) => {
+                  const tag = await createTag(name, null);
+                  keep(tag.id);
+                  setSelected(tag.id);
+                  setCreatingFolder(false);
+                  setSearch('');
+                  invalidate();
+                }}
+                onCancel={() => setCreatingFolder(false)}
+              />
             ) : (
-              <Plus className="w-4 h-4" />
+              <Button icon={FolderPlus} className="w-full" onClick={() => setCreatingFolder(true)}>
+                New folder
+              </Button>
             )}
-            Create
-          </button>
+          </div>
+          <p className="px-5 pt-3 text-xs text-muted-foreground">
+            A folder can't go inside another folder: AudioVault keeps tags to two levels.
+          </p>
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-      </div>
+      </aside>
 
-      {/* Tag tree */}
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : tree.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">
-            {allTags.length === 0 ? 'No tags yet. Create your first one above.' : 'No tags match your search.'}
-          </div>
+      {/* Right: tags of the selected folder, or the loose ones */}
+      <section className="flex-1 min-w-0 overflow-auto pb-10">
+        {isLoading ? null : folder ? (
+          <>
+            <div className="flex flex-wrap items-end gap-4 px-8 pt-7 pb-5">
+              <div className="min-w-0 flex-1">
+                {renamingFolder === folder.tag.id ? (
+                  <NameInput
+                    className="max-w-sm"
+                    initial={folder.tag.name}
+                    label={`New name for folder ${folder.tag.name}`}
+                    autoFocus
+                    onSubmit={async (name) => {
+                      await renameTag(folder.tag.id, name);
+                      setRenamingFolder(null);
+                    }}
+                    onCancel={() => setRenamingFolder(null)}
+                  />
+                ) : (
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="folder-dot !w-3.5 !h-3.5" style={familyStyle(folder.tag)} aria-hidden />
+                    <h2 className="font-serif text-[32px] font-medium leading-tight tracking-[-0.01em] text-foreground truncate">
+                      {folder.tag.name}
+                    </h2>
+                    <IconButton label={`Rename folder ${folder.tag.name}`} icon={Pencil} onClick={() => setRenamingFolder(folder.tag.id)} />
+                  </div>
+                )}
+                <p className="text-[13.5px] text-muted-foreground mt-0.5">
+                  Folder with {plural(folder.children.length, 'tag')} · the folder tag itself is on{' '}
+                  {plural(folder.tag.record_count, 'recording')}
+                </p>
+              </div>
+              <Button variant="danger-ghost" icon={Trash2} onClick={() => setConfirmDelete(folder.tag)}>
+                Delete folder
+              </Button>
+            </div>
+            {errorBanner}
+            <div className="px-8">
+              <Card className="overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-border bg-background">
+                  <NameInput
+                    key={folder.tag.id}
+                    icon={Plus}
+                    label={`New tag in ${folder.tag.name}`}
+                    placeholder={`New tag in ${folder.tag.name}…`}
+                    submitLabel="Add"
+                    onSubmit={(name) => addTag(name, folder.tag.id)}
+                  />
+                </div>
+                {folder.children.length === 0 ? (
+                  <EmptyState icon={Tags} title="No tags in this folder yet">
+                    Add one above, or drag a tag onto this folder on the left.
+                  </EmptyState>
+                ) : (
+                  <ul>
+                    {folder.children.map((t) => (
+                      <TagRow key={t.id} {...rowProps(t)} />
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          </>
         ) : (
-          <ul className="divide-y divide-border">
-            {tree.map((node) => renderNode(node, 0))}
-          </ul>
+          <>
+            <div className="px-8 pt-7 pb-5">
+              <div className="flex items-center gap-2.5">
+                <span className="folder-dot !w-3.5 !h-3.5" style={UNFILED_STYLE} aria-hidden />
+                <h2 className="font-serif text-[32px] font-medium leading-tight tracking-[-0.01em] text-foreground">Unfiled</h2>
+              </div>
+              <p className="text-[13.5px] text-muted-foreground mt-0.5">
+                {plural(shownLoose.length, 'tag')} with no folder · drag one onto a folder, or use “Move to…”
+              </p>
+            </div>
+            {errorBanner}
+            <div className="px-8">
+              <Card className="overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-border bg-background">
+                  <NameInput
+                    icon={Plus}
+                    label="New tag with no folder"
+                    placeholder="New tag…"
+                    submitLabel="Add"
+                    onSubmit={(name) => addTag(name, null)}
+                  />
+                </div>
+                {shownLoose.length === 0 ? (
+                  <EmptyState icon={Tags} title={q ? 'No tags match your search' : 'Every tag is in a folder'} />
+                ) : (
+                  <ul>
+                    {shownLoose.map((t) => (
+                      <TagRow
+                        key={t.id}
+                        {...rowProps(t)}
+                        extra={
+                          <IconButton
+                            label={`Make ${t.name} a folder`}
+                            icon={FolderPlus}
+                            onClick={() => {
+                              keep(t.id);
+                              setSelected(t.id);
+                              setSearch('');
+                            }}
+                          />
+                        }
+                      />
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          </>
         )}
-      </div>
+      </section>
 
       <ConfirmDialog
         open={confirmDelete !== null}
-        title={confirmDelete ? `Delete tag "${confirmDelete.name}"?` : ''}
-        description={
+        title={
           confirmDelete
-            ? (() => {
-                const parts: string[] = [];
-                if (confirmDelete.record_count > 0) {
-                  parts.push(
-                    `This tag is used by ${confirmDelete.record_count} record${confirmDelete.record_count === 1 ? '' : 's'}. It will be removed from all of them.`,
-                  );
-                }
-                const childCount = allTags.filter((t) => t.parent_id === confirmDelete.id).length;
-                if (childCount > 0) {
-                  parts.push(
-                    `${childCount} child tag${childCount === 1 ? '' : 's'} will be promoted to root tags.`,
-                  );
-                }
-                parts.push('This action cannot be undone.');
-                return parts.join(' ');
-              })()
+            ? hasChildren(confirmDelete.id) || kept.has(confirmDelete.id)
+              ? `Delete folder "${confirmDelete.name}"?`
+              : `Delete tag "${confirmDelete.name}"?`
             : ''
         }
+        description={confirmDelete ? deleteText(confirmDelete) : ''}
         confirmLabel="Delete"
         destructive
-        onConfirm={() => {
-          if (confirmDelete) {
-            deleteMutation.mutate(confirmDelete.id);
-            setConfirmDelete(null);
-          }
-        }}
+        onConfirm={() => confirmDelete && runDelete(confirmDelete)}
         onCancel={() => setConfirmDelete(null)}
       />
     </div>
