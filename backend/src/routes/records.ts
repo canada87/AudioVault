@@ -18,6 +18,7 @@ interface PaginatedQuery {
   search?: string;
   tags?: string;
   tagMode?: 'or' | 'and';
+  contacts?: string;
   status?: string;
   dateFrom?: string;
   dateTo?: string;
@@ -97,6 +98,7 @@ export async function registerRecordRoutes(app: FastifyInstance): Promise<void> 
       search,
       tags: tagFilter,
       tagMode = 'or',
+      contacts: contactFilter,
       status,
       dateFrom,
       dateTo,
@@ -200,6 +202,16 @@ export async function registerRecordRoutes(app: FastifyInstance): Promise<void> 
         }
         conditions.push(inArray(records.id, recordIds));
       }
+    }
+
+    // Contact filter: recordings where ALL the given people took part
+    for (const contactId of contactFilter?.split(',').map(Number).filter(Boolean) ?? []) {
+      conditions.push(
+        inArray(
+          records.id,
+          db.select({ id: recordContacts.record_id }).from(recordContacts).where(eq(recordContacts.contact_id, contactId)),
+        ),
+      );
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

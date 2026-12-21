@@ -59,7 +59,7 @@ frontend/src/
     ui.tsx              — Button, IconButton, MenuItem, PageHeader, Card, Segmented, EmptyState, Avatar, useDismiss
     Player.tsx          — app-wide audio dock (wavesurfer); usePlayer().playRecord(record)
     TagPicker.tsx       — searchable tag checklist grouped by folder, with "create in folder"
-    recordings/         — SourcesPane (views + tag folders), SearchBar (title search + tag tokens)
+    recordings/         — SourcesPane (views + tag folders), SearchBar (title search + tag and people tokens)
     tagColors.ts        — one colour per tag family, applied through the CSS var --c
   lib/
     tags.ts             — tag tree (folders = root tags with children), filter tokens ("12" / "f:12" = whole folder)
@@ -70,6 +70,7 @@ frontend/src/
 Design reference: `docs/redesign-B.html` (static mockup of every screen). Fonts are self-hosted via
 `@fontsource-variable/*` (no external requests). Folder tag filters are OR-only: `/api/records` cannot AND
 whole folders, so "All" is disabled when a folder token is present (`canUseAllMode` in `lib/tags.ts`).
+People filters (`contacts=1,2`, store `contactFilter`) are always AND, among themselves and with the tags.
 
 ## Key architectural patterns
 
@@ -84,6 +85,12 @@ Keys that DB always overrides (even if env is set): `LLM_PROMPT`, `LLM_PROVIDER`
 
 ### LLM provider switching
 `backend/src/services/llm.ts` reads `process.env['LLM_PROVIDER']` at call time (not at startup), so switching provider via Settings takes effect on the next summarization without restart. The same `parseResponse()` and prompt logic is shared by both providers.
+
+### Participants in the summary prompt
+`buildPrompt()` in `llm.ts` puts a participants block before the template (so customised prompts get it
+too): the owner (`OWNER_NAME` / `OWNER_ROLE`, Settings → You: implicit in every recording, never a
+contact) plus the recording's `record_contacts`. Only name and role are sent, never email, phone or
+notes. Project reports do not read contacts.
 
 ### Record status lifecycle
 ```
@@ -121,6 +128,9 @@ cd backend && npm run db:migrate
 
 # Type-check backend
 cd backend && npx tsc --noEmit
+
+# Backend test (summary prompt)
+cd backend && npm test
 ```
 
 ## Docker image and deploy
@@ -149,6 +159,7 @@ All LLM-related vars can be changed at runtime via Settings UI — no restart ne
 | `OPENAI_MODEL` | `gpt-4o` | |
 | `LLM_DAILY_LIMIT` | `5` | Enforced via dailyLimits table |
 | `LLM_PROMPT` | — | Set by Settings UI, overrides file |
+| `OWNER_NAME`, `OWNER_ROLE` | — | Who records; set in Settings → You |
 | `LLM_PROMPT_FILE` | — | Path to .txt prompt template |
 | `TRANSCRIPTION_CRON` | `0 4 * * *` | node-cron expression |
 | `LLM_POLL_INTERVAL` | `30` | Minutes |

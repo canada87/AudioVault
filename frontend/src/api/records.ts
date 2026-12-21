@@ -40,6 +40,8 @@ export interface RecordsQueryParams {
   search?: string;
   tags?: string;
   tagMode?: 'or' | 'and';
+  /** Comma-separated contact ids: recordings where all of them took part. */
+  contacts?: string;
   status?: string;
   dateFrom?: string;
   dateTo?: string;

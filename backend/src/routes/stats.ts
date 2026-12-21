@@ -96,6 +96,7 @@ export async function registerStatsRoutes(app: FastifyInstance): Promise<void> {
         'LLM_DAILY_LIMIT', 'TRANSCRIPTION_CRON', 'LLM_POLL_INTERVAL', 'LLM_PROMPT',
         'AUDIO_DIR', 'STT_TIMEOUT_SECONDS', 'STT_CHUNK_MINUTES',
         'LLM_PROVIDER', 'GEMINI_MODEL', 'OPENAI_MODEL',
+        'OWNER_NAME', 'OWNER_ROLE',
       ]);
 
       for (const [key, value] of Object.entries(body)) {

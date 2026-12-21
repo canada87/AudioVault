@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Search, Tag as TagIcon, X } from 'lucide-react';
+import { Search, Tag as TagIcon, Users, X } from 'lucide-react';
+import type { Contact } from '../../api/contacts';
 import type { TagWithCount } from '../../api/tags';
 import type { TagTree } from '../../lib/tags';
 import { canUseAllMode, folderToken, isFolderToken, tokenTagId } from '../../lib/tags';
 import { familyStyle } from '../tagColors';
-import { popoverClass, useDismiss } from '../ui';
+import { Avatar, popoverClass, useDismiss } from '../ui';
 
 interface SearchBarProps {
   tree: TagTree;
@@ -14,6 +15,10 @@ interface SearchBarProps {
   onTokens: (tokens: string[]) => void;
   mode: 'or' | 'and';
   onMode: (mode: 'or' | 'and') => void;
+  contacts: Contact[];
+  /** Contact ids in the filter: a recording must have all of them. */
+  people: number[];
+  onPeople: (ids: number[]) => void;
 }
 
 type Suggestion = { token: string; tag: TagWithCount; folder?: TagWithCount; isFolder: boolean; childCount?: number };
@@ -30,9 +35,9 @@ function Highlight({ text, q }: { text: string; q: string }): React.ReactElement
   );
 }
 
-// Title search plus tag filter tokens in one field. Typing suggests tags and folders;
+// Title search plus tag and people filter tokens in one field. Typing suggests tags, folders and people;
 // picking one turns it into a token. The text left in the field searches titles.
-export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode, onMode }: SearchBarProps): React.ReactElement {
+export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode, onMode, contacts, people, onPeople }: SearchBarProps): React.ReactElement {
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -61,7 +66,9 @@ export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode
     }
   }
   const shown = suggestions.slice(0, 8);
-  const showPop = open && shown.length > 0;
+  const shownPeople = q && !raw.startsWith('#') ? contacts.filter((c) => c.name.toLowerCase().includes(q) && !people.includes(c.id)).slice(0, 5) : [];
+  const optionCount = shown.length + shownPeople.length;
+  const showPop = open && optionCount > 0;
 
   const addToken = (token: string): void => {
     onTokens([...tokens, token]);
@@ -71,20 +78,31 @@ export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode
     inputRef.current?.focus();
   };
 
+  const addPerson = (id: number): void => {
+    onPeople([...people, id]);
+    onQuery('');
+    setHl(0);
+    inputRef.current?.focus();
+  };
+
   const removeToken = (token: string): void => onTokens(tokens.filter((t) => t !== token));
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Backspace' && query === '' && tokens.length > 0) {
+    if (e.key === 'Backspace' && query === '' && people.length > 0) {
+      onPeople(people.slice(0, -1));
+    } else if (e.key === 'Backspace' && query === '' && tokens.length > 0) {
       removeToken(tokens[tokens.length - 1]);
     } else if (showPop && e.key === 'ArrowDown') {
       e.preventDefault();
-      setHl((h) => Math.min(h + 1, shown.length - 1));
+      setHl((h) => Math.min(h + 1, optionCount - 1));
     } else if (showPop && e.key === 'ArrowUp') {
       e.preventDefault();
       setHl((h) => Math.max(h - 1, 0));
     } else if (showPop && e.key === 'Enter') {
       e.preventDefault();
-      addToken(shown[Math.min(hl, shown.length - 1)].token);
+      const i = Math.min(hl, optionCount - 1);
+      if (i < shown.length) addToken(shown[i].token);
+      else addPerson(shownPeople[i - shown.length].id);
     }
   };
 
@@ -156,6 +174,26 @@ export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode
             </button>
           </span>
         )}
+        {people.map((id) => {
+          const name = contacts.find((c) => c.id === id)?.name ?? '…';
+          return (
+            <span key={`p-${id}`} className="inline-flex items-center gap-1 rounded-md bg-muted pl-1 pr-0.5 text-[12.5px] font-medium leading-5">
+              <Avatar name={name} size={16} />
+              {name}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPeople(people.filter((p) => p !== id));
+                }}
+                aria-label={`Remove filter ${name}`}
+                className="grid place-items-center w-4 h-4 rounded hover:bg-black/10 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          );
+        })}
         <input
           ref={inputRef}
           value={query}
@@ -166,22 +204,23 @@ export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder={tokens.length ? 'Search titles…' : 'Search titles, or type a tag name'}
-          aria-label="Search recordings by title or tag"
+          placeholder={tokens.length || people.length ? 'Search titles…' : 'Search titles, tags or people'}
+          aria-label="Search recordings by title, tag or person"
           aria-expanded={showPop}
           aria-controls="search-suggestions"
           role="combobox"
           className="flex-1 min-w-[90px] bg-transparent outline-none text-[13.5px] placeholder:text-muted-foreground/80"
         />
-        {(query || tokens.length > 0) && (
+        {(query || tokens.length > 0 || people.length > 0) && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onQuery('');
               onTokens([]);
+              onPeople([]);
             }}
-            aria-label="Clear search and tag filters"
+            aria-label="Clear search, tag and people filters"
             className="text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -191,9 +230,11 @@ export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode
 
       {showPop && (
         <div id="search-suggestions" role="listbox" className={`${popoverClass} left-0 right-0 top-full mt-1.5 py-1`}>
-          <div className="section-label flex items-center gap-1.5 px-3 pt-2 pb-1">
-            <TagIcon className="w-3 h-3" aria-hidden /> Tags
-          </div>
+          {shown.length > 0 && (
+            <div className="section-label flex items-center gap-1.5 px-3 pt-2 pb-1">
+              <TagIcon className="w-3 h-3" aria-hidden /> Tags
+            </div>
+          )}
           {shown.map((s, i) => (
             <button
               key={s.token}
@@ -214,6 +255,31 @@ export default function SearchBar({ tree, query, onQuery, tokens, onTokens, mode
               {!s.isFolder && <span className="text-xs text-muted-foreground tabular-nums">{s.tag.record_count}</span>}
             </button>
           ))}
+          {shownPeople.length > 0 && (
+            <div className="section-label flex items-center gap-1.5 px-3 pt-2 pb-1">
+              <Users className="w-3 h-3" aria-hidden /> People
+            </div>
+          )}
+          {shownPeople.map((c, j) => {
+            const i = shown.length + j;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="option"
+                aria-selected={i === hl}
+                onMouseEnter={() => setHl(i)}
+                onClick={() => addPerson(c.id)}
+                className={`w-full flex items-center gap-2 px-3 py-1.5 text-[13.5px] text-left cursor-pointer ${i === hl ? 'bg-muted' : ''}`}
+              >
+                <Avatar name={c.name} size={20} />
+                <span className="flex-1 truncate">
+                  <Highlight text={c.name} q={q} />
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">{c.record_count}</span>
+              </button>
+            );
+          })}
           <div className="flex gap-3 px-3 pt-2 pb-1.5 mt-1 border-t border-border text-[11.5px] text-muted-foreground">
             <span>Enter add as filter</span>
             <span>⌫ remove last</span>

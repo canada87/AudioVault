@@ -44,9 +44,33 @@ function loadPrompt(): string {
   return DEFAULT_PROMPT;
 }
 
-function buildPrompt(transcription: string): string {
+export interface Participant {
+  name: string;
+  role: string | null;
+}
+
+// Who was in the meeting: the owner (Settings, not a contact) is always there, then the linked contacts.
+// It goes before the template, so prompts customised in Settings get it without a placeholder.
+function participantsBlock(participants: Participant[]): string {
+  const line = (p: Participant, note = ''): string => `- ${p.name}${p.role ? ` (${p.role})` : ''}${note}`;
+  const owner = { name: process.env['OWNER_NAME']?.trim() ?? '', role: process.env['OWNER_ROLE']?.trim() || null };
+  const others = participants.filter((p) => p.name.trim().toLowerCase() !== owner.name.toLowerCase());
+
+  const lines = [
+    ...(owner.name ? [line(owner, ' — recorded this meeting; the notes are for them')] : []),
+    ...others.map((p) => line(p)),
+  ];
+  if (lines.length === 0) return '';
+  return `Meeting participants (the list may be incomplete):
+${lines.join('\n')}
+Use it to spell names correctly and to understand who is who. The transcription does not say who is speaking: attribute statements and tasks to a person only when the text makes it clear.
+
+`;
+}
+
+export function buildPrompt(transcription: string, participants: Participant[]): string {
   const template = loadPrompt();
-  return template.replace('{transcription}', () => transcription);
+  return participantsBlock(participants) + template.replace('{transcription}', () => transcription);
 }
 
 /**
@@ -109,8 +133,8 @@ async function generateRaw(prompt: string): Promise<string> {
   return generateWithGemini(prompt);
 }
 
-export async function generateSummary(transcription: string): Promise<LLMResult> {
-  const prompt = buildPrompt(transcription);
+export async function generateSummary(transcription: string, participants: Participant[]): Promise<LLMResult> {
+  const prompt = buildPrompt(transcription, participants);
   const rawText = await generateRaw(prompt);
   return parseResponse(rawText);
 }

@@ -34,6 +34,18 @@ export function excerpt(markdown: string, max = 220): string {
   return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 }
 
+/** Confirmation text before deleting audio files: without a transcript the content is lost for good. */
+export function deleteAudioWarning(records: Pick<AudioRecord, 'transcription'>[]): string {
+  const untranscribed = records.filter((r) => !r.transcription).length;
+  const lost =
+    untranscribed === 0
+      ? ''
+      : records.length === 1
+        ? ' This recording has no transcript yet: without the audio it can never be transcribed.'
+        : ` ${untranscribed} of them have no transcript yet: without the audio they can never be transcribed.`;
+  return `The audio will be permanently deleted. Transcripts and summaries are kept.${lost}`;
+}
+
 /** One-line preview under a recording in the list. */
 export function previewLine(record: AudioRecord): string {
   if (record.summary) return excerpt(record.summary);

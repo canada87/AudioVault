@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import db from '../db';
-import { contacts, projectContacts, projects, records } from '../db/schema';
+import { contacts, projectContacts, projects, recordContacts, records } from '../db/schema';
 import { projectContactLinks } from '../services/projects';
 
-// Contacts are personal data: they are deliberately never read by the LLM/report code paths.
+// Contacts are personal data: only the name and role of a recording's participants reach the LLM (its
+// summary, see scheduler/summarizer.ts). Project reports never read contacts.
 
 const TEXT_FIELDS = ['role', 'email', 'phone', 'notes'] as const;
 
@@ -49,9 +50,10 @@ type ContactRow = typeof contacts.$inferSelect;
 
 interface ContactDto extends ContactRow {
   projects: Array<{ id: number; title: string }>;
+  record_count: number;
 }
 
-// Loads contacts together with every project they are linked to.
+// Loads contacts together with every project they are linked to and how many recordings they are in.
 async function loadContacts(onlyIds?: number[]): Promise<ContactDto[]> {
   if (onlyIds && onlyIds.length === 0) return [];
 
@@ -70,9 +72,19 @@ async function loadContacts(onlyIds?: number[]): Promise<ContactDto[]> {
     projectsByContact.set(link.contact_id, list);
   }
 
+  const recordCounts = new Map(
+    (
+      await db
+        .select({ id: recordContacts.contact_id, count: sql<number>`count(*)` })
+        .from(recordContacts)
+        .groupBy(recordContacts.contact_id)
+    ).map((r) => [r.id, r.count]),
+  );
+
   return rows
     .map((c) => ({
       ...c,
+      record_count: recordCounts.get(c.id) ?? 0,
       projects: (projectsByContact.get(c.id) ?? []).sort((a, b) => a.title.localeCompare(b.title)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

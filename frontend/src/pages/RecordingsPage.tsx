@@ -8,16 +8,20 @@ import {
   Calendar,
   Check,
   CheckSquare,
-  Loader2,
   Mic,
   PanelLeft,
+  Trash2,
   Users,
+  Volume2,
   VolumeX,
 } from 'lucide-react';
-import { fetchRecords, triggerTranscribe } from '../api/records';
+import { deleteAudio, fetchRecords, triggerTranscribe } from '../api/records';
 import type { AudioRecord } from '../api/records';
 import { fetchTags } from '../api/tags';
 import { fetchStats } from '../api/stats';
+import { fetchContacts } from '../api/contacts';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { usePlayer } from '../components/Player';
 import StatusBadge from '../components/StatusBadge';
 import TagPill from '../components/TagPill';
 import { formatDuration } from '../components/DurationDisplay';
@@ -27,7 +31,7 @@ import RecordDetail from './RecordDetail';
 import { Button, EmptyState, popoverClass, useDismiss } from '../components/ui';
 import { useAppStore } from '../store/useAppStore';
 import { buildTagTree, canUseAllMode, expandTokens } from '../lib/tags';
-import { previewLine, recordTitle } from '../lib/records';
+import { deleteAudioWarning, previewLine, recordTitle } from '../lib/records';
 
 const PAGE_SIZE = 20;
 
@@ -65,7 +69,7 @@ function Popover({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 cursor-pointer hover:text-foreground ${
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 cursor-pointer hover:text-foreground ${
           active ? 'text-primary font-medium' : ''
         }`}
       >
@@ -83,8 +87,8 @@ export default function RecordingsPage(): React.ReactElement {
   const selectedId = match ? Number(match.params.id) : null;
 
   const {
-    searchQuery, statusFilter, tagFilter, tagFilterMode, dateFrom, dateTo, sortBy, sortOrder,
-    setSearchQuery, setStatusFilter, setTagFilter, setTagFilterMode, setDateFrom, setDateTo, setSortBy, setSortOrder,
+    searchQuery, statusFilter, tagFilter, tagFilterMode, contactFilter, dateFrom, dateTo, sortBy, sortOrder,
+    setSearchQuery, setStatusFilter, setTagFilter, setTagFilterMode, setContactFilter, setDateFrom, setDateTo, setSortBy, setSortOrder,
   } = useAppStore();
 
   const queryClient = useQueryClient();
@@ -94,6 +98,10 @@ export default function RecordingsPage(): React.ReactElement {
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set());
   const [transcribingBatch, setTranscribingBatch] = useState(false);
   const [showSources, setShowSources] = useState(false);
+  const player = usePlayer();
+  // Recordings whose audio is about to be deleted (one from its row, or the selection).
+  const [audioToDelete, setAudioToDelete] = useState<AudioRecord[]>([]);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
@@ -103,11 +111,13 @@ export default function RecordingsPage(): React.ReactElement {
   useEffect(() => {
     setPage(1);
     setCheckedIds(new Set());
-  }, [debouncedSearch, statusFilter, tagFilter, tagFilterMode, dateFrom, dateTo, sortBy, sortOrder]);
+  }, [debouncedSearch, statusFilter, tagFilter, tagFilterMode, contactFilter, dateFrom, dateTo, sortBy, sortOrder]);
 
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchTags });
   const tree = useMemo(() => buildTagTree(allTags), [allTags]);
   const { data: stats } = useQuery({ queryKey: ['stats'], queryFn: fetchStats, refetchInterval: 10_000 });
+
+  const { data: contacts = [] } = useQuery({ queryKey: ['contacts'], queryFn: fetchContacts });
 
   const tagIds = expandTokens(tagFilter, tree);
   // Folder tokens can only be OR-ed (see lib/tags.ts canUseAllMode).
@@ -115,8 +125,8 @@ export default function RecordingsPage(): React.ReactElement {
   // "#name" is a tag lookup in progress, not a title search.
   const titleSearch = debouncedSearch.trim().startsWith('#') ? '' : debouncedSearch.trim();
 
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['records', page, titleSearch, statusFilter, tagIds.join(','), effectiveMode, dateFrom, dateTo, sortBy, sortOrder],
+  const { data, isLoading } = useQuery({
+    queryKey: ['records', page, titleSearch, statusFilter, tagIds.join(','), effectiveMode, contactFilter.join(','), dateFrom, dateTo, sortBy, sortOrder],
     queryFn: () =>
       fetchRecords({
         page,
@@ -125,6 +135,7 @@ export default function RecordingsPage(): React.ReactElement {
         status: statusFilter || undefined,
         tags: tagIds.length > 0 ? tagIds.join(',') : undefined,
         tagMode: tagIds.length > 1 ? effectiveMode : undefined,
+        contacts: contactFilter.join(',') || undefined,
         // dateTo is a plain YYYY-MM-DD; push it to end-of-day (UTC, matching dateFrom's
         // UTC-midnight parsing) so records made anywhere during that day are included.
         dateFrom: dateFrom || undefined,
@@ -176,6 +187,26 @@ export default function RecordingsPage(): React.ReactElement {
     }
     setCheckedIds(new Set());
     setTranscribingBatch(false);
+    void queryClient.invalidateQueries({ queryKey: ['records'] });
+  };
+
+  const checkedWithAudio = records.filter((r) => checkedIds.has(r.id) && !r.audio_deleted && r.status !== 'transcribing');
+
+  const handleDeleteAudio = async (): Promise<void> => {
+    const targets = audioToDelete;
+    setAudioToDelete([]);
+    let failed = 0;
+    for (const { id } of targets) {
+      if (player.track?.id === id) player.stop();
+      try {
+        await deleteAudio(id);
+      } catch (_e) {
+        failed++;
+      }
+      void queryClient.invalidateQueries({ queryKey: ['record', id] });
+    }
+    setAudioError(failed > 0 ? `Could not delete ${failed} audio file${failed === 1 ? '' : 's'}.` : null);
+    setCheckedIds(new Set());
     void queryClient.invalidateQueries({ queryKey: ['records'] });
   };
 
@@ -248,13 +279,15 @@ export default function RecordingsPage(): React.ReactElement {
                 onTokens={setTagFilter}
                 mode={effectiveMode}
                 onMode={setTagFilterMode}
+                contacts={contacts}
+                people={contactFilter}
+                onPeople={setContactFilter}
               />
             </div>
           </div>
           <div className="flex items-center gap-1 pt-2 text-xs text-muted-foreground">
-            <span className="tabular-nums pl-0.5">
+            <span className="tabular-nums pl-0.5 min-w-0 truncate">
               {data ? `${total} recording${total === 1 ? '' : 's'}` : ' '}
-              {isFetching && !isLoading && <Loader2 className="inline w-3 h-3 ml-1.5 animate-spin" aria-label="Refreshing" />}
             </span>
             <span className="ml-auto" />
             <Popover label={dateLabel} icon={Calendar} active={!!(dateFrom || dateTo)}>
@@ -303,7 +336,7 @@ export default function RecordingsPage(): React.ReactElement {
               type="button"
               onClick={() => { setSelectMode((v) => !v); setCheckedIds(new Set()); }}
               aria-pressed={selectMode}
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 cursor-pointer hover:text-foreground ${selectMode ? 'text-primary font-medium' : ''}`}
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 cursor-pointer hover:text-foreground ${selectMode ? 'text-primary font-medium' : ''}`}
             >
               <CheckSquare className="w-3.5 h-3.5" aria-hidden />
               {selectMode ? 'Done' : 'Select'}
@@ -313,7 +346,7 @@ export default function RecordingsPage(): React.ReactElement {
 
         {selectMode && (
           <div className="flex items-center gap-2 px-3.5 py-2 bg-foreground text-background text-[12.5px]">
-            <b className="font-semibold">{checkedIds.size} selected</b>
+            <b className="font-semibold whitespace-nowrap">{checkedIds.size} selected</b>
             <Button
               size="sm"
               icon={Mic}
@@ -324,18 +357,33 @@ export default function RecordingsPage(): React.ReactElement {
             >
               Transcribe
             </Button>
+            <Button
+              size="sm"
+              icon={Trash2}
+              disabled={checkedWithAudio.length === 0}
+              onClick={() => setAudioToDelete(checkedWithAudio)}
+              title="Delete the audio files of the selected recordings on this page"
+              className="!bg-background !text-destructive !border-0"
+            >
+              Audio ({checkedWithAudio.length})
+            </Button>
             <button
               type="button"
-              className="ml-auto underline cursor-pointer"
+              title="Select or clear the recordings on this page"
+              className="ml-auto underline whitespace-nowrap cursor-pointer"
               onClick={() =>
                 setCheckedIds((prev) =>
                   records.every((r) => prev.has(r.id)) ? new Set() : new Set(records.map((r) => r.id)),
                 )
               }
             >
-              {records.length > 0 && records.every((r) => checkedIds.has(r.id)) ? 'Select none' : 'Select page'}
+              {records.length > 0 && records.every((r) => checkedIds.has(r.id)) ? 'None' : 'This page'}
             </button>
           </div>
+        )}
+
+        {audioError && (
+          <p role="alert" className="px-3.5 py-2 text-xs text-destructive">{audioError}</p>
         )}
 
         <div className="flex-1 overflow-auto">
@@ -350,7 +398,7 @@ export default function RecordingsPage(): React.ReactElement {
             </ul>
           ) : records.length === 0 ? (
             <EmptyState icon={AudioLines} title="No recordings here">
-              {tagFilter.length || statusFilter || searchQuery || dateFrom || dateTo
+              {tagFilter.length || contactFilter.length || statusFilter || searchQuery || dateFrom || dateTo
                 ? 'Try removing a filter.'
                 : 'Use “Scan for new” to pick up files from the audio folder.'}
             </EmptyState>
@@ -392,17 +440,12 @@ export default function RecordingsPage(): React.ReactElement {
                             </span>
                           </span>
                           <span className="text-[13px] text-muted-foreground mt-0.5 leading-normal line-clamp-2">{previewLine(r)}</span>
-                          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5">
+                          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 min-h-[22px] pr-[94px]">
                             {r.status !== 'done' && <StatusBadge status={r.status} percent={r.transcription_progress?.percent} />}
                             {r.tags.map((t) => (
                               <TagPill key={t.id} tag={t} mini />
                             ))}
                             <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                              {!!r.audio_deleted && (
-                                <span title="Audio file deleted" className="inline-flex">
-                                  <VolumeX className="w-3.5 h-3.5" aria-label="Audio file deleted" />
-                                </span>
-                              )}
                               {r.participants?.length > 0 && (
                                 <span className="inline-flex items-center gap-1" title={r.participants.map((p) => p.name).join(', ')}>
                                   <Users className="w-3.5 h-3.5" aria-hidden />
@@ -412,6 +455,24 @@ export default function RecordingsPage(): React.ReactElement {
                             </span>
                           </span>
                         </button>
+                        {/* outside the row button (no nested buttons); the row keeps this corner free with pr-[94px] */}
+                        {r.audio_deleted ? (
+                          <span className="absolute right-4 bottom-2.5 h-[22px] inline-flex items-center gap-1 text-xs text-muted-foreground pointer-events-none">
+                            <VolumeX className="w-3.5 h-3.5" aria-hidden /> No audio
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setAudioToDelete([r])}
+                            disabled={r.status === 'transcribing'}
+                            title={r.status === 'transcribing' ? 'Audio in use: transcribing' : 'Delete the audio file…'}
+                            aria-label={`Delete the audio of ${title ?? base}`}
+                            className="absolute right-4 bottom-2.5 h-[22px] inline-flex items-center gap-1 rounded-full border border-input bg-card px-2 text-xs font-medium text-success cursor-pointer enabled:hover:text-destructive enabled:hover:border-destructive disabled:cursor-not-allowed"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" aria-hidden /> Audio
+                            {r.status !== 'transcribing' && <Trash2 className="w-3 h-3 text-muted-foreground" aria-hidden />}
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -450,6 +511,20 @@ export default function RecordingsPage(): React.ReactElement {
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={audioToDelete.length > 0}
+        title={
+          audioToDelete.length === 1
+            ? `Delete the audio of “${recordTitle(audioToDelete[0]).title ?? recordTitle(audioToDelete[0]).base}”?`
+            : `Delete the audio of ${audioToDelete.length} recordings?`
+        }
+        description={deleteAudioWarning(audioToDelete)}
+        confirmLabel="Delete audio"
+        destructive
+        onConfirm={() => void handleDeleteAudio()}
+        onCancel={() => setAudioToDelete([])}
+      />
     </div>
   );
 }

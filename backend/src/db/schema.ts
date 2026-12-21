@@ -138,7 +138,8 @@ export const projectRecords = sqliteTable(
   }),
 );
 
-// People attached to projects. Never used to generate reports (like project notes).
+// People attached to projects and recordings. Never used to generate project reports; a recording's summary
+// gets the name and role of its participants, nothing else.
 export const contacts = sqliteTable('contacts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),

@@ -1,15 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { FolderKanban, Loader2, Plus, Search, Trash2, Users, X } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AudioLines, FolderKanban, Loader2, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { fetchContacts, createContact, patchContact, deleteContact } from '../api/contacts';
 import type { Contact } from '../api/contacts';
 import ContactForm from '../components/ContactForm';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { Avatar, Button, EmptyState, IconButton, PageHeader } from '../components/ui';
+import { useAppStore } from '../store/useAppStore';
 
 export default function ContactsPage(): React.ReactElement {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const showContactRecordings = useAppStore((s) => s.showContactRecordings);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -24,6 +27,8 @@ export default function ContactsPage(): React.ReactElement {
   const invalidate = (): void => {
     void queryClient.invalidateQueries({ queryKey: ['contacts'] });
     void queryClient.invalidateQueries({ queryKey: ['project-contacts'] });
+    void queryClient.invalidateQueries({ queryKey: ['records'] });
+    void queryClient.invalidateQueries({ queryKey: ['record'] });
   };
 
   const createMutation = useMutation({
@@ -70,7 +75,7 @@ export default function ContactsPage(): React.ReactElement {
       <div className={`flex-1 min-w-0 overflow-auto ${panelOpen ? 'hidden md:block' : ''}`}>
         <PageHeader
           title="Contacts"
-          subtitle={`${contacts.length} ${contacts.length === 1 ? 'person' : 'people'} · link them to projects from the project page`}
+          subtitle={`${contacts.length} ${contacts.length === 1 ? 'person' : 'people'} · link them to recordings and projects`}
           actions={
             <>
               <div className="relative w-[300px] max-w-full">
@@ -103,7 +108,7 @@ export default function ContactsPage(): React.ReactElement {
             ) : filtered.length === 0 ? (
               <EmptyState icon={Users} title={contacts.length === 0 ? 'No contacts yet' : 'No contact matches your search'}>
                 {contacts.length === 0
-                  ? 'Add people you work with. Contacts are never used to generate reports.'
+                  ? 'Add people you work with. Only the name and role of a recording’s participants are given to the LLM, for its summary.'
                   : 'Try a name, a role, an email or a project.'}
               </EmptyState>
             ) : (
@@ -234,6 +239,14 @@ export default function ContactsPage(): React.ReactElement {
 
           {editing && (
             <>
+              <Button
+                size="sm"
+                icon={AudioLines}
+                disabled={editing.record_count === 0}
+                onClick={() => { showContactRecordings(editing.id); navigate('/'); }}
+              >
+                Show recordings ({editing.record_count})
+              </Button>
               {editing.projects.length > 0 && (
                 <div className="space-y-1.5 pt-3 border-t border-border">
                   <div className="section-label">Projects</div>

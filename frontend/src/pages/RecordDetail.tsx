@@ -41,7 +41,7 @@ import RecordParticipantsBox from '../components/RecordParticipantsBox';
 import { Button, CopyButton, IconButton, MenuItem, popoverClass, useDismiss } from '../components/ui';
 import { usePlayer } from '../components/Player';
 import { useAppStore } from '../store/useAppStore';
-import { recordTitle } from '../lib/records';
+import { deleteAudioWarning, recordTitle } from '../lib/records';
 
 interface RecordDetailProps {
   recordId: number;
@@ -224,7 +224,7 @@ export default function RecordDetail({ recordId, onClose }: RecordDetailProps): 
         ? {
             open: true,
             title: 'Delete audio file?',
-            description: 'The audio file will be permanently deleted. Transcription and summary will be preserved.',
+            description: deleteAudioWarning([record]),
             onConfirm: () => {
               deleteAudioMutation.mutate();
               setConfirmDialog((d) => ({ ...d, open: false }));

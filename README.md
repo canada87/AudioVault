@@ -13,7 +13,7 @@ AudioVault is a self-hosted web application for managing, transcribing, and summ
 - Audio player with waveform visualization
 - Tag-based organization with parent/child tags
 - **Projects**: group recordings with boolean tag queries (AND / OR / NOT, nested groups) and keep an LLM-generated running report, personal notes, contacts and documents for each one
-- **Contacts**: people attached to one or more projects, with a dedicated page showing where each appears
+- **Contacts**: people attached to recordings and projects; filter the recordings by person like by tag
 - **Project documents**: drag & drop PDF, Word, PowerPoint, Excel, text and image files into a project and download them again
 - **MCP server**: lets Claude query transcripts, summaries, projects, contacts and documents
 - Markdown export
@@ -185,8 +185,9 @@ stored on the server's disk in `project-documents/<project id>/` next to the SQL
 `data` volume with Docker), so **back up that folder together with the database**. If a reverse proxy sits
 in front of AudioVault, make sure it allows large uploads (e.g. nginx `client_max_body_size 50m;`).
 
-Notes, contacts and documents are never used to generate reports. They are, however, readable through the
-[MCP server](#mcp-server) if you enable it.
+Notes, contacts and documents are never used to generate reports. A recording's **summary** does get the
+name and role of its participants, plus yours (*Settings → You*); email, phone and notes are never sent.
+All of them are, however, readable through the [MCP server](#mcp-server) if you enable it.
 
 ## MCP server
 

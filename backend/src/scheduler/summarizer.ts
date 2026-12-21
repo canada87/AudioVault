@@ -1,6 +1,6 @@
-import { eq, isNull } from 'drizzle-orm';
+import { asc, eq, isNull } from 'drizzle-orm';
 import db from '../db';
-import { records, processingLog } from '../db/schema';
+import { records, processingLog, contacts, recordContacts } from '../db/schema';
 import { generateSummary } from '../services/llm';
 import { canProcessToday, incrementToday } from '../services/limits';
 import type { FastifyBaseLogger } from 'fastify';
@@ -86,7 +86,14 @@ export async function processSummary(
     .where(eq(records.id, recordId));
 
   try {
-    const { summary, notes } = await generateSummary(transcription);
+    // Only name and role leave the app: email, phone and notes are never sent to the LLM.
+    const participants = await db
+      .select({ name: contacts.name, role: contacts.role })
+      .from(contacts)
+      .innerJoin(recordContacts, eq(contacts.id, recordContacts.contact_id))
+      .where(eq(recordContacts.record_id, recordId))
+      .orderBy(asc(contacts.name));
+    const { summary, notes } = await generateSummary(transcription, participants);
 
     await db
       .update(records)

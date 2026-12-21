@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Info,
   Mic,
+  User,
   Sparkles,
   SlidersHorizontal,
   Terminal,
@@ -22,7 +23,7 @@ import { format, subDays, eachDayOfInterval } from 'date-fns';
 import FolderBrowser from '../components/FolderBrowser';
 import { Button, Card, Segmented } from '../components/ui';
 
-type SectionId = 'overview' | 'transcription' | 'summaries' | 'import' | 'other';
+type SectionId = 'overview' | 'you' | 'transcription' | 'summaries' | 'import' | 'other';
 
 // `section` places the field in the sub-nav; a key without it shows under "Other".
 type EditableKey =
@@ -30,6 +31,8 @@ type EditableKey =
   | { key: string; label: string; type: 'select'; help: string; section?: SectionId; options: { value: string; label: string }[] };
 
 const EDITABLE_KEYS: EditableKey[] = [
+  { key: 'OWNER_NAME', label: 'Your name', type: 'text', help: 'Given to the LLM as a participant of every recording', section: 'you' },
+  { key: 'OWNER_ROLE', label: 'Your role', type: 'text', help: 'Optional, helps the LLM understand who is who', section: 'you' },
   { key: 'AUDIO_DIR', label: 'Audio Directory', type: 'text', help: 'Path to the folder containing audio/video files', section: 'transcription' },
   {
     key: 'STT_CHUNK_MINUTES',
@@ -89,6 +92,7 @@ const EDITABLE_KEYS: EditableKey[] = [
 
 const SECTIONS: { id: SectionId; label: string; icon: React.ComponentType<{ className?: string }>; intro: string }[] = [
   { id: 'overview', label: 'Overview', icon: Info, intro: 'Recordings at a glance and LLM usage over the last 30 days.' },
+  { id: 'you', label: 'You', icon: User, intro: 'Whoever records is in every meeting: no need to add yourself to contacts or participants.' },
   { id: 'transcription', label: 'Transcription', icon: Mic, intro: 'Where recordings are read from and how they are transcribed.' },
   { id: 'summaries', label: 'Summaries', icon: Sparkles, intro: 'How recordings are summarized once transcribed. Changes apply to the next summary, no restart.' },
   { id: 'import', label: 'Import', icon: Upload, intro: 'Bring in existing transcriptions as .txt files.' },
@@ -346,7 +350,7 @@ export default function SettingsPage(): React.ReactElement {
             </div>
           )}
 
-          {(section === 'transcription' || section === 'other') && (
+          {(section === 'you' || section === 'transcription' || section === 'other') && (
             <div className="grid gap-5">{fieldsOf(section).map(renderField)}</div>
           )}
 
@@ -367,7 +371,7 @@ export default function SettingsPage(): React.ReactElement {
                 />
                 <p className="text-xs text-muted-foreground">
                   Use <code className="font-mono text-foreground">{'{transcription}'}</code> where the text of the meeting goes. Leave empty
-                  to use the built-in default.
+                  to use the built-in default. The participants of the meeting are added automatically.
                 </p>
               </div>
             </div>

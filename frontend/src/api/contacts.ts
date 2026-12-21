@@ -8,6 +8,7 @@ export interface Contact {
   created_at: number;
   updated_at: number;
   projects: Array<{ id: number; title: string }>;
+  record_count: number;
 }
 
 // A project's contact: added by hand (`manual`, removable) and/or inherited from the participants
